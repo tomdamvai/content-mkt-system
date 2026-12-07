@@ -1,0 +1,92 @@
+/* Agency Content & Video Production OS (v2.0) — Custom Micro-Styles & Print Rules */
+
+.sidebar-collapsed {
+  width: 4.25rem !important;
+}
+.sidebar-collapsed .sidebar-label {
+  display: none;
+}
+
+.nav-btn-active {
+  background-color: rgba(13, 148, 136, 0.2);
+  color: #2dd4bf;
+  border-left: 3px solid #14b8a6;
+}
+.nav-btn-inactive {
+  color: #cbd5e1;
+}
+.nav-btn-inactive:hover {
+  background-color: #1e293b;
+  color: #ffffff;
+}
+
+/* Kanban Drag & Drop */
+.kanban-col {
+  min-width: 265px;
+  max-width: 290px;
+}
+.kanban-col.drag-over {
+  background-color: #e0f2fe;
+  outline: 2px dashed #0284c7;
+  outline-offset: -4px;
+}
+.kanban-card {
+  cursor: grab;
+}
+.kanban-card:active {
+  cursor: grabbing;
+}
+
+/* Dual-Layer Calendar */
+.cal-cell {
+  min-height: 122px;
+}
+
+/* Sticky Left Rail in Brainstorm Studio */
+@media (min-width: 1024px) {
+  .studio-rail {
+    position: sticky;
+    top: 4.5rem;
+    max-height: calc(100vh - 5.5rem);
+    overflow-y: auto;
+  }
+}
+
+/* Clean Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Print Call Sheet Styles */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  #view-root {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+  .print-only-block {
+    display: block !important;
+  }
+  .call-sheet-group {
+    break-inside: avoid;
+    border: 1px solid #94a3b8 !important;
+    margin-bottom: 12px !important;
+  }
+}
