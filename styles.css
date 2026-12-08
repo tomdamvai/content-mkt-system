@@ -1,4 +1,4 @@
-/* Agency Content & Video Production OS (v2.0) — Custom Micro-Styles & Print Rules */
+/* Agency Content & Video Production OS (v2.5) — Sticky Layout, Kanban & Print Rules */
 
 .sidebar-collapsed {
   width: 4.25rem !important;
@@ -8,7 +8,7 @@
 }
 
 .nav-btn-active {
-  background-color: rgba(13, 148, 136, 0.2);
+  background-color: rgba(13, 148, 136, 0.22);
   color: #2dd4bf;
   border-left: 3px solid #14b8a6;
 }
@@ -46,8 +46,8 @@
 @media (min-width: 1024px) {
   .studio-rail {
     position: sticky;
-    top: 4.5rem;
-    max-height: calc(100vh - 5.5rem);
+    top: 4.25rem;
+    max-height: calc(100vh - 5rem);
     overflow-y: auto;
   }
 }
