@@ -1,4 +1,278 @@
-/* Agency Content & Video Production OS (v2.5) — Sticky Layout, Kanban & Print Rules */
+/* ============================================================================
+ * Agency Content & Video Production OS — Design System & Layout Styles
+ * v3.0 Dark Liquid Glass Tokens (Obsidian & Luminous Mist) + v2.5 Layout Rules
+ * ============================================================================ */
+
+:root {
+  /* Obsidian & Luminous Mist Palette */
+  --bg-canvas: #07090F;
+  --bg-canvas-deep: #0B101B;
+  --orb-indigo: #1E1B4B;
+  --orb-teal: #0F3D3E;
+  --glass-chrome-hex: #121826;
+  --surface-recessed: #090D16;
+  --surface-subtle: #161E2E;
+  --border-hairline: #1E293B;
+  --border-strong: #334155;
+
+  /* Typography Ink (WCAG AA/AAA verified on #07090F & #121826) */
+  --ink-primary: #F8FAFC;
+  --ink-secondary: #94A3B8;
+  --ink-muted: #64748B;
+  --ink-muted-aa: #8494AB;
+
+  /* Luminous Accents & Semantic Foregrounds */
+  --accent-teal: #2DD4BF;
+  --accent-teal-deep: #14B8A6;
+  --accent-teal-ink: #5EEAD4;
+  --accent-iris: #818CF8;
+  --success-fg: #34D399;
+  --warning-fg: #FBBF24;
+  --danger-fg: #FB7185;
+
+  /* Glass Surface Fills & Borders */
+  --glass-chrome-bg: rgba(18, 24, 38, 0.58);
+  --glass-chrome-border: rgba(255, 255, 255, 0.14);
+  --glass-chrome-shadow: 0 24px 48px rgba(0, 0, 0, 0.55);
+  --specular-rim-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.22), inset -1px -1px 0 rgba(255, 255, 255, 0.04);
+
+  --glass-card-bg: rgba(255, 255, 255, 0.035);
+  --glass-card-hover-bg: rgba(255, 255, 255, 0.055);
+  --glass-card-border: rgba(255, 255, 255, 0.08);
+  --glass-card-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+
+  --glass-pill-bg: rgba(255, 255, 255, 0.05);
+  --glass-pill-hover-bg: rgba(255, 255, 255, 0.09);
+  --glass-pill-border: rgba(255, 255, 255, 0.10);
+  --glass-pill-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+
+  --glass-input-bg: rgba(7, 9, 15, 0.55);
+  --glass-input-border: rgba(255, 255, 255, 0.10);
+  --glass-input-focus-border: rgba(45, 212, 191, 0.60);
+
+  /* Concentric Radii */
+  --radius-sm: 8px;
+  --radius-default: 12px;
+  --radius-lg: 16px;
+  --radius-shell: 24px;
+  --radius-full: 9999px;
+
+  /* Spacing Scale */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 20px;
+  --space-2xl: 24px;
+
+  /* Typography */
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Motion */
+  --motion-state: 100ms ease-out;
+  --motion-drawer: 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ----------------------------------------------------------------------------
+ * Dark Liquid Glass Surface Tiers (Strict 2-Layer Architecture)
+ * ---------------------------------------------------------------------------- */
+
+/* Canvas & Ambient Mesh Glow Orbs */
+.ambient-bg,
+.obsidian-canvas {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(620px circle at 12% 8%, rgba(30, 27, 75, 0.42), transparent 65%),
+    radial-gradient(540px circle at 78% 38%, rgba(15, 61, 62, 0.36), transparent 65%),
+    radial-gradient(500px circle at 45% 94%, rgba(30, 27, 75, 0.30), transparent 65%),
+    linear-gradient(145deg, var(--bg-canvas) 0%, var(--bg-canvas-deep) 100%);
+  color: var(--ink-primary);
+}
+
+/* Directional Top-Left Specular Rim Highlight */
+.specular-rim {
+  border: 1px solid var(--glass-chrome-border);
+  box-shadow: var(--specular-rim-shadow);
+}
+
+/* Tier 1: Floating Liquid Glass Chrome (Top Bar, Sidebar, 480px Drawer, Modals) */
+.glass-chrome,
+.liquid-glass {
+  background: var(--glass-chrome-bg);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--glass-chrome-border);
+  box-shadow: var(--specular-rim-shadow), var(--glass-chrome-shadow);
+  border-radius: var(--radius-shell);
+  color: var(--ink-primary);
+}
+
+/* Tier 2: Smoked Content Card (Never stacks backdrop-filter on glass) */
+.glass-card,
+.smoked-glass {
+  background: var(--glass-card-bg);
+  border: 1px solid var(--glass-card-border);
+  box-shadow: var(--glass-card-sheen);
+  border-radius: var(--radius-lg);
+  color: var(--ink-primary);
+  transition: background-color var(--motion-state), border-color var(--motion-state);
+}
+
+.glass-card-interactive:hover {
+  background: var(--glass-card-hover-bg);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Frosted Pill Button / Chip */
+.glass-pill {
+  background: var(--glass-pill-bg);
+  border: 1px solid var(--glass-pill-border);
+  box-shadow: var(--glass-pill-sheen);
+  border-radius: var(--radius-full);
+  color: var(--ink-primary);
+  transition: background-color var(--motion-state), border-color var(--motion-state), color var(--motion-state);
+}
+
+.glass-pill:hover {
+  background: var(--glass-pill-hover-bg);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+/* Luminous Aqua Teal Tinted Glass CTA & Active Nav Pill */
+.glass-cta {
+  background: rgba(45, 212, 191, 0.16);
+  border: 1px solid rgba(45, 212, 191, 0.40);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 18px rgba(20, 184, 166, 0.18);
+  border-radius: var(--radius-full);
+  color: var(--accent-teal-ink);
+  transition: background-color var(--motion-state), box-shadow var(--motion-state);
+}
+
+.glass-cta:hover {
+  background: rgba(45, 212, 191, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 22px rgba(20, 184, 166, 0.28);
+}
+
+.glass-nav-active {
+  background: rgba(45, 212, 191, 0.14);
+  border: 1px solid rgba(45, 212, 191, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 0 16px rgba(20, 184, 166, 0.14);
+  border-radius: var(--radius-full);
+  color: var(--accent-teal-ink);
+}
+
+/* Recessed Translucent Input / Select / Textarea */
+.glass-input,
+.recessed-field {
+  background-color: var(--glass-input-bg);
+  border: 1px solid var(--glass-input-border);
+  border-radius: var(--radius-default);
+  color: var(--ink-primary);
+  transition: border-color var(--motion-state), box-shadow var(--motion-state);
+}
+
+.glass-input::placeholder,
+.recessed-field::placeholder {
+  color: var(--ink-muted-aa);
+}
+
+.glass-input:focus,
+.recessed-field:focus {
+  outline: none;
+  border-color: var(--glass-input-focus-border);
+  box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.18);
+}
+
+/* Semantic Tinted Glass Badges */
+.glass-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  border-radius: var(--radius-full);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.glass-badge-teal {
+  background: rgba(45, 212, 191, 0.14);
+  border: 1px solid rgba(45, 212, 191, 0.35);
+  color: var(--accent-teal-ink);
+}
+
+.glass-badge-iris {
+  background: rgba(129, 140, 248, 0.15);
+  border: 1px solid rgba(129, 140, 248, 0.32);
+  color: var(--accent-iris);
+}
+
+.glass-badge-success {
+  background: rgba(52, 211, 153, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.30);
+  color: var(--success-fg);
+}
+
+.glass-badge-warning {
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.30);
+  color: var(--warning-fg);
+}
+
+.glass-badge-danger {
+  background: rgba(251, 113, 133, 0.12);
+  border: 1px solid rgba(251, 113, 133, 0.30);
+  color: var(--danger-fg);
+}
+
+/* Numeric & Monospace Typography Helpers */
+.font-kpi-hero {
+  font-family: var(--font-mono);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-pk {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark select option {
+  background-color: #0B101B;
+  color: #F8FAFC;
+}
+
+/* Smoked Dark Glass Table */
+.glass-table thead {
+  background: rgba(22, 30, 46, 0.65);
+  border-bottom: 1px solid var(--border-hairline);
+  color: var(--ink-secondary);
+}
+
+.glass-table tbody tr {
+  border-bottom: 1px solid rgba(30, 41, 59, 0.75);
+  transition: background-color var(--motion-state);
+}
+
+.glass-table tbody tr:hover {
+  background: rgba(22, 30, 46, 0.45);
+}
+
+/* ----------------------------------------------------------------------------
+ * Existing v2.5 Layout, Kanban, Calendar & Print Rules (Preserved + Dark)
+ * ---------------------------------------------------------------------------- */
 
 .sidebar-collapsed {
   width: 4.25rem !important;
@@ -8,16 +282,18 @@
 }
 
 .nav-btn-active {
-  background-color: rgba(13, 148, 136, 0.22);
-  color: #2dd4bf;
-  border-left: 3px solid #14b8a6;
+  background: rgba(45, 212, 191, 0.14);
+  border: 1px solid rgba(45, 212, 191, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 0 16px rgba(20, 184, 166, 0.14);
+  color: var(--accent-teal-ink);
 }
 .nav-btn-inactive {
-  color: #cbd5e1;
+  color: var(--ink-secondary);
+  border: 1px solid transparent;
 }
 .nav-btn-inactive:hover {
-  background-color: #1e293b;
-  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.06);
+  color: var(--ink-primary);
 }
 
 /* Kanban Drag & Drop */
@@ -26,8 +302,8 @@
   max-width: 290px;
 }
 .kanban-col.drag-over {
-  background-color: #e0f2fe;
-  outline: 2px dashed #0284c7;
+  background-color: rgba(45, 212, 191, 0.12);
+  outline: 2px dashed #14b8a6;
   outline-offset: -4px;
 }
 .kanban-card {
@@ -61,18 +337,32 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: rgba(148, 163, 184, 0.35);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: rgba(148, 163, 184, 0.55);
 }
 
 /* Print Call Sheet Styles */
 @media print {
-  body {
+  body,
+  .ambient-bg,
+  .obsidian-canvas {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #000000 !important;
+  }
+  .glass-chrome,
+  .liquid-glass,
+  .glass-card,
+  .smoked-glass {
     background: #ffffff !important;
     color: #000000 !important;
+    border-color: #94a3b8 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
   .no-print {
     display: none !important;

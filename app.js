@@ -840,17 +840,17 @@
     const el = document.getElementById('sync-status-badge');
     if (!el) return;
     if (state.syncing) {
-      el.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 cursor-pointer';
-      el.innerHTML = '<span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span> Syncing...';
+      el.className = 'glass-badge glass-badge-iris px-3 h-8 cursor-pointer';
+      el.innerHTML = '<span class="w-2 h-2 rounded-full bg-secondary animate-pulse"></span> Syncing...';
     } else if (state.prefs.demoMode || !state.prefs.apiUrl) {
-      el.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 hover:bg-amber-200 cursor-pointer';
-      el.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span> Demo Mode · Setup';
+      el.className = 'glass-badge glass-badge-warning px-3 h-8 cursor-pointer';
+      el.innerHTML = '<span class="w-2 h-2 rounded-full bg-warning-fg"></span> Demo Mode · Setup';
     } else if (state.lastSyncError) {
-      el.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 cursor-pointer';
-      el.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span> Sync Error';
+      el.className = 'glass-badge glass-badge-danger px-3 h-8 cursor-pointer';
+      el.innerHTML = '<span class="w-2 h-2 rounded-full bg-danger-fg"></span> Sync Error';
     } else {
-      el.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 hover:bg-emerald-200 cursor-pointer';
-      el.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Live Connected';
+      el.className = 'glass-badge glass-badge-success px-3 h-8 cursor-pointer';
+      el.innerHTML = '<span class="w-2 h-2 rounded-full bg-success-fg"></span> Live Connected';
     }
   }
 
@@ -875,12 +875,12 @@
     const root = document.getElementById('toast-root');
     if (!root) return;
     const colors = {
-      success: 'bg-emerald-700 text-white',
-      error: 'bg-rose-700 text-white',
-      info: 'bg-slate-800 text-white'
+      success: 'glass-chrome border-success-fg/40 text-success-fg',
+      error: 'glass-chrome border-danger-fg/40 text-danger-fg',
+      info: 'glass-chrome border-primary/40 text-ink-primary'
     };
     const div = document.createElement('div');
-    div.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-lg shadow-lg text-xs font-semibold flex items-center gap-2 transition-opacity`;
+    div.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-2 transition-opacity`;
     div.textContent = msg;
     root.appendChild(div);
     setTimeout(() => {
@@ -911,192 +911,192 @@
 
     const contentEl = document.getElementById('asset-drawer-content');
     contentEl.innerHTML = `
-      <div class="px-5 py-4 border-b border-slate-200 bg-slate-900 text-white flex items-center justify-between">
+      <div class="px-5 py-4 border-b border-border-hairline flex items-center justify-between flex-shrink-0">
         <div>
           <div class="flex items-center gap-2">
-            <span class="px-2 py-0.5 rounded bg-teal-500 text-slate-950 font-bold text-xs">${esc(asset.Asset_ID)}</span>
-            <span class="text-xs text-slate-300 font-medium">${esc(asset.Client_ID)} · ${esc(asset.Campaign_ID)}</span>
+            <span class="glass-badge glass-badge-teal px-2.5 py-0.5 font-mono">${esc(asset.Asset_ID)}</span>
+            <span class="text-xs text-ink-secondary font-mono">${esc(asset.Client_ID)} · ${esc(asset.Campaign_ID)}</span>
           </div>
-          <h3 class="text-sm font-bold mt-1 truncate max-w-[360px]">${esc(asset.Working_Title || 'Untitled Asset')}</h3>
+          <h3 class="text-sm font-semibold text-ink-primary mt-1 truncate max-w-[360px]">${esc(asset.Working_Title || 'Untitled Asset')}</h3>
         </div>
-        <button id="btn-close-drawer" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
+        <button id="btn-close-drawer" type="button" aria-label="Close drawer" class="glass-pill w-8 h-8 inline-flex items-center justify-center text-ink-secondary hover:text-ink-primary">✕</button>
       </div>
 
-      <div class="px-5 py-2.5 bg-slate-100 border-b border-slate-200 flex flex-wrap gap-2 text-[11px] font-semibold">
-        <span class="px-2 py-0.5 rounded ${asset['Brief_Ready?'] ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">Brief: ${asset['Brief_Ready?'] ? 'Ready' : 'Incomplete'}</span>
-        <span class="px-2 py-0.5 rounded ${outOfScope ? 'bg-rose-100 text-rose-800' : 'bg-slate-200 text-slate-700'}">Revs: ${Number(asset.Revision_Count || 0)}/${maxRev} (${esc(asset.Scope_Alert || 'Within Cap')})</span>
-        ${asset.SLA_Status ? `<span class="px-2 py-0.5 rounded ${slaBreached ? 'bg-rose-100 text-rose-800' : 'bg-blue-100 text-blue-800'}">SLA: ${esc(asset.SLA_Status)}</span>` : ''}
-        ${asset.Gap_Audit_Flag ? `<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800">Flag: ${esc(asset.Gap_Audit_Flag)}</span>` : ''}
+      <div class="px-5 py-2.5 bg-subtle/50 border-b border-border-hairline flex flex-wrap gap-2 text-[11px] font-semibold">
+        <span class="glass-badge px-2.5 py-0.5 ${asset['Brief_Ready?'] ? 'glass-badge-success' : 'glass-badge-warning'}">Brief: ${asset['Brief_Ready?'] ? 'Ready' : 'Incomplete'}</span>
+        <span class="glass-badge px-2.5 py-0.5 ${outOfScope ? 'glass-badge-danger' : 'bg-subtle text-ink-secondary border border-border-strong'}">Revs: ${Number(asset.Revision_Count || 0)}/${maxRev} (${esc(asset.Scope_Alert || 'Within Cap')})</span>
+        ${asset.SLA_Status ? `<span class="glass-badge px-2.5 py-0.5 ${slaBreached ? 'glass-badge-danger' : 'glass-badge-iris'}">SLA: ${esc(asset.SLA_Status)}</span>` : ''}
+        ${asset.Gap_Audit_Flag ? `<span class="glass-badge glass-badge-danger px-2.5 py-0.5">Flag: ${esc(asset.Gap_Audit_Flag)}</span>` : ''}
       </div>
 
       <form id="drawer-asset-form" class="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
-        <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
-          <div class="text-[10px] font-bold uppercase text-slate-500">Standard Filename [AUTO]</div>
-          <div class="font-mono text-[11px] font-semibold text-slate-800 mt-0.5 break-all">${esc(asset.Standard_Filename)}</div>
+        <div class="glass-card p-3">
+          <div class="text-[10px] font-bold uppercase text-ink-secondary tracking-wider">Standard Filename [AUTO]</div>
+          <div class="font-mono text-[11px] font-semibold text-primary-ink mt-0.5 break-all">${esc(asset.Standard_Filename)}</div>
         </div>
 
         <div class="grid grid-cols-2 gap-3">
           <div class="col-span-2">
-            <label class="block font-semibold text-slate-700 mb-1">Working Title</label>
-            <input name="Working_Title" value="${esc(asset.Working_Title)}" class="w-full px-2.5 py-1.5 rounded border border-slate-300 focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+            <label class="block font-semibold text-ink-secondary mb-1">Working Title</label>
+            <input name="Working_Title" value="${esc(asset.Working_Title)}" class="glass-input w-full px-3 py-2 text-xs" />
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Current Stage</label>
-            <select name="Current_Stage" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+            <label class="block font-semibold text-ink-secondary mb-1">Current Stage</label>
+            <select name="Current_Stage" class="glass-input w-full px-3 py-2 text-xs">
               ${(enums.Production_Stages || []).map(s => `<option value="${esc(s)}" ${s === asset.Current_Stage ? 'selected' : ''}>${esc(s)}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Pillar</label>
-            <select name="Pillar_ID" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+            <label class="block font-semibold text-ink-secondary mb-1">Pillar</label>
+            <select name="Pillar_ID" class="glass-input w-full px-3 py-2 text-xs">
               ${pillars.map(p => `<option value="${esc(p.Pillar_ID)}" ${p.Pillar_ID === asset.Pillar_ID ? 'selected' : ''}>${esc(p.Pillar_ID)} — ${esc(p.Pillar_Name)}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Funnel Stage (3×2 Lock)</label>
-            <select name="Primary_Funnel_Stage" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+            <label class="block font-semibold text-ink-secondary mb-1">Funnel Stage (3×2 Lock)</label>
+            <select name="Primary_Funnel_Stage" class="glass-input w-full px-3 py-2 text-xs">
               ${(enums.Funnel_Stages_3x2 || []).map(f => `<option value="${esc(f)}" ${f === asset.Primary_Funnel_Stage ? 'selected' : ''}>${esc(f)}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Portfolio Tier</label>
-            <select name="Portfolio_Tier" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+            <label class="block font-semibold text-ink-secondary mb-1">Portfolio Tier</label>
+            <select name="Portfolio_Tier" class="glass-input w-full px-3 py-2 text-xs">
               ${(enums.Portfolio_Tiers || []).map(t => `<option value="${esc(t)}" ${t === asset.Portfolio_Tier ? 'selected' : ''}>${esc(t)}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Channel</label>
-            <select name="Channel" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+            <label class="block font-semibold text-ink-secondary mb-1">Channel</label>
+            <select name="Channel" class="glass-input w-full px-3 py-2 text-xs">
               ${(enums.Channels || []).map(ch => `<option value="${esc(ch)}" ${ch === asset.Channel ? 'selected' : ''}>${esc(ch)}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Format</label>
-            <select name="Format" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+            <label class="block font-semibold text-ink-secondary mb-1">Format</label>
+            <select name="Format" class="glass-input w-full px-3 py-2 text-xs">
               ${(enums.Content_Formats || []).map(fm => `<option value="${esc(fm)}" ${fm === asset.Format ? 'selected' : ''}>${esc(fm)}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Relation Type</label>
-            <select name="Relation_Type" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+            <label class="block font-semibold text-ink-secondary mb-1">Relation Type</label>
+            <select name="Relation_Type" class="glass-input w-full px-3 py-2 text-xs">
               ${(enums.Asset_Relation_Types || []).map(rt => `<option value="${esc(rt)}" ${rt === asset.Relation_Type ? 'selected' : ''}>${esc(rt)}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Parent Asset ID</label>
-            <input name="Parent_Asset_ID" value="${esc(asset.Parent_Asset_ID || '')}" placeholder="e.g. AST-0001" class="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+            <label class="block font-semibold text-ink-secondary mb-1">Parent Asset ID</label>
+            <input name="Parent_Asset_ID" value="${esc(asset.Parent_Asset_ID || '')}" placeholder="e.g. AST-0001" class="glass-input w-full px-3 py-2 text-xs font-mono" />
           </div>
         </div>
 
-        <div class="space-y-3 border-t border-slate-200 pt-3">
+        <div class="space-y-3 border-t border-border-hairline pt-3">
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">0–3s Hook (Visual + Spoken)</label>
-            <textarea name="Hook_3Sec" rows="2" class="w-full px-2.5 py-1.5 rounded border border-slate-300">${esc(asset.Hook_3Sec || '')}</textarea>
+            <label class="block font-semibold text-ink-secondary mb-1">0–3s Hook (Visual + Spoken)</label>
+            <textarea name="Hook_3Sec" rows="2" class="glass-input w-full px-3 py-2 text-xs">${esc(asset.Hook_3Sec || '')}</textarea>
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Script Outline &amp; Body Beats</label>
-            <textarea name="Script_Outline" rows="3" class="w-full px-2.5 py-1.5 rounded border border-slate-300">${esc(asset.Script_Outline || '')}</textarea>
+            <label class="block font-semibold text-ink-secondary mb-1">Script Outline &amp; Body Beats</label>
+            <textarea name="Script_Outline" rows="3" class="glass-input w-full px-3 py-2 text-xs">${esc(asset.Script_Outline || '')}</textarea>
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Shot List / B-Roll Visuals</label>
-            <textarea name="Shot_List_Visuals" rows="2" class="w-full px-2.5 py-1.5 rounded border border-slate-300">${esc(asset.Shot_List_Visuals || '')}</textarea>
+            <label class="block font-semibold text-ink-secondary mb-1">Shot List / B-Roll Visuals</label>
+            <textarea name="Shot_List_Visuals" rows="2" class="glass-input w-full px-3 py-2 text-xs">${esc(asset.Shot_List_Visuals || '')}</textarea>
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Caption Copy</label>
-            <textarea name="Caption_Copy" rows="2" class="w-full px-2.5 py-1.5 rounded border border-slate-300">${esc(asset.Caption_Copy || '')}</textarea>
+            <label class="block font-semibold text-ink-secondary mb-1">Caption Copy</label>
+            <textarea name="Caption_Copy" rows="2" class="glass-input w-full px-3 py-2 text-xs">${esc(asset.Caption_Copy || '')}</textarea>
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-3 border-t border-slate-200 pt-3">
+        <div class="grid grid-cols-2 gap-3 border-t border-border-hairline pt-3">
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Shoot Batch ID</label>
-            <select name="Shoot_Batch_ID" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+            <label class="block font-semibold text-ink-secondary mb-1">Shoot Batch ID</label>
+            <select name="Shoot_Batch_ID" class="glass-input w-full px-3 py-2 text-xs">
               <option value="">— None —</option>
               ${events.map(ev => `<option value="${esc(ev.Event_ID)}" ${ev.Event_ID === asset.Shoot_Batch_ID ? 'selected' : ''}>${esc(ev.Event_ID)} (${esc(ev.Event_Date)})</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Location / Set Tag</label>
-            <input name="Location_Set_Tag" value="${esc(asset.Location_Set_Tag || '')}" class="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+            <label class="block font-semibold text-ink-secondary mb-1">Location / Set Tag</label>
+            <input name="Location_Set_Tag" value="${esc(asset.Location_Set_Tag || '')}" class="glass-input w-full px-3 py-2 text-xs" />
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Input Dependency</label>
-            <select name="Input_Dependency" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+            <label class="block font-semibold text-ink-secondary mb-1">Input Dependency</label>
+            <select name="Input_Dependency" class="glass-input w-full px-3 py-2 text-xs">
               ${['Ready', 'Awaiting Client Product', 'Awaiting Client Footage', 'Blocked'].map(d => `<option value="${esc(d)}" ${d === asset.Input_Dependency ? 'selected' : ''}>${esc(d)}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Scheduled Date</label>
-            <input type="date" name="Scheduled_Date" value="${esc(String(asset.Scheduled_Date || '').slice(0, 10))}" class="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+            <label class="block font-semibold text-ink-secondary mb-1">Scheduled Date</label>
+            <input type="date" name="Scheduled_Date" value="${esc(String(asset.Scheduled_Date || '').slice(0, 10))}" class="glass-input w-full px-3 py-2 text-xs" />
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Strategist</label>
-            <select name="Strategist_ID" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+            <label class="block font-semibold text-ink-secondary mb-1">Strategist</label>
+            <select name="Strategist_ID" class="glass-input w-full px-3 py-2 text-xs">
               <option value="">— Unassigned —</option>
               ${team.map(m => `<option value="${esc(m.Member_ID)}" ${m.Member_ID === asset.Strategist_ID ? 'selected' : ''}>${esc(m.Member_Name)}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Talent / Creator</label>
-            <select name="Talent_ID" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+            <label class="block font-semibold text-ink-secondary mb-1">Talent / Creator</label>
+            <select name="Talent_ID" class="glass-input w-full px-3 py-2 text-xs">
               <option value="">— Unassigned —</option>
               ${team.map(m => `<option value="${esc(m.Member_ID)}" ${m.Member_ID === asset.Talent_ID ? 'selected' : ''}>${esc(m.Member_Name)}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Video Editor</label>
-            <select name="Editor_ID" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+            <label class="block font-semibold text-ink-secondary mb-1">Video Editor</label>
+            <select name="Editor_ID" class="glass-input w-full px-3 py-2 text-xs">
               <option value="">— Unassigned —</option>
               ${team.map(m => `<option value="${esc(m.Member_ID)}" ${m.Member_ID === asset.Editor_ID ? 'selected' : ''}>${esc(m.Member_Name)}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Revision Count (Max ${maxRev})</label>
+            <label class="block font-semibold text-ink-secondary mb-1">Revision Count (Max ${maxRev})</label>
             <div class="flex items-center gap-1.5">
-              <button type="button" id="btn-rev-dec" class="px-2.5 py-1 rounded border border-slate-300 bg-slate-100 font-bold">-</button>
-              <input id="input-rev-count" type="number" min="0" name="Revision_Count" value="${Number(asset.Revision_Count || 0)}" class="w-16 text-center px-2 py-1 rounded border border-slate-300 font-bold" />
-              <button type="button" id="btn-rev-inc" class="px-2.5 py-1 rounded border border-slate-300 bg-slate-100 font-bold">+</button>
+              <button type="button" id="btn-rev-dec" class="glass-pill px-2.5 py-1 font-bold">-</button>
+              <input id="input-rev-count" type="number" min="0" name="Revision_Count" value="${Number(asset.Revision_Count || 0)}" class="glass-input w-16 text-center px-2 py-1 font-mono font-bold" />
+              <button type="button" id="btn-rev-inc" class="glass-pill px-2.5 py-1 font-bold">+</button>
             </div>
           </div>
         </div>
 
-        <div class="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
-          <input id="chk-internal-qa" type="checkbox" name="Internal_QA_Pass" ${asset.Internal_QA_Pass ? 'checked' : ''} class="w-4 h-4 text-teal-600 rounded" />
-          <label for="chk-internal-qa" class="font-semibold text-amber-950 cursor-pointer">Internal QA Pass (Required before 07_Client_Review)</label>
+        <div class="flex items-center gap-2.5 glass-card border-primary/30 bg-primary/10 p-3">
+          <input id="chk-internal-qa" type="checkbox" name="Internal_QA_Pass" ${asset.Internal_QA_Pass ? 'checked' : ''} class="w-4 h-4 accent-primary rounded cursor-pointer" />
+          <label for="chk-internal-qa" class="font-semibold text-primary-ink cursor-pointer">Internal QA Pass (Required before 07_Client_Review)</label>
         </div>
 
-        <div class="space-y-2 border-t border-slate-200 pt-3">
+        <div class="space-y-2 border-t border-border-hairline pt-3">
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Raw Footage URL</label>
-            <input name="Raw_Footage_URL" value="${esc(asset.Raw_Footage_URL || '')}" class="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+            <label class="block font-semibold text-ink-secondary mb-1">Raw Footage URL</label>
+            <input name="Raw_Footage_URL" value="${esc(asset.Raw_Footage_URL || '')}" class="glass-input w-full px-3 py-2 text-xs" />
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Review Draft URL</label>
-            <input name="Review_Draft_URL" value="${esc(asset.Review_Draft_URL || '')}" class="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+            <label class="block font-semibold text-ink-secondary mb-1">Review Draft URL</label>
+            <input name="Review_Draft_URL" value="${esc(asset.Review_Draft_URL || '')}" class="glass-input w-full px-3 py-2 text-xs" />
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Final Asset URL</label>
-            <input name="Final_Asset_URL" value="${esc(asset.Final_Asset_URL || '')}" class="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+            <label class="block font-semibold text-ink-secondary mb-1">Final Asset URL</label>
+            <input name="Final_Asset_URL" value="${esc(asset.Final_Asset_URL || '')}" class="glass-input w-full px-3 py-2 text-xs" />
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Live Post URL</label>
-            <input name="Live_Post_URL" value="${esc(asset.Live_Post_URL || '')}" class="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+            <label class="block font-semibold text-ink-secondary mb-1">Live Post URL</label>
+            <input name="Live_Post_URL" value="${esc(asset.Live_Post_URL || '')}" class="glass-input w-full px-3 py-2 text-xs" />
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">UTM Destination URL</label>
-            <input name="UTM_Destination_URL" value="${esc(asset.UTM_Destination_URL || '')}" class="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+            <label class="block font-semibold text-ink-secondary mb-1">UTM Destination URL</label>
+            <input name="UTM_Destination_URL" value="${esc(asset.UTM_Destination_URL || '')}" class="glass-input w-full px-3 py-2 text-xs" />
           </div>
         </div>
       </form>
 
-      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
-        <button id="btn-drawer-cancel" type="button" class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100">Cancel</button>
-        <button id="btn-drawer-save" type="button" class="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-xs font-semibold text-white shadow-sm">Save to Sheet</button>
+      <div class="px-5 py-3 border-t border-border-hairline flex items-center justify-between gap-3 flex-shrink-0">
+        <button id="btn-drawer-cancel" type="button" class="glass-pill px-4 h-8 text-xs font-semibold text-ink-secondary hover:text-ink-primary">Cancel</button>
+        <button id="btn-drawer-save" type="button" class="glass-cta px-5 h-8 text-xs font-semibold">Save to Sheet</button>
       </div>
     `;
 
     document.getElementById('asset-drawer-backdrop').classList.remove('hidden');
-    document.getElementById('asset-drawer').classList.remove('translate-x-full');
+    document.getElementById('asset-drawer').classList.remove('translate-x-full', 'opacity-0', 'pointer-events-none');
 
     document.getElementById('btn-close-drawer').onclick = closeAssetDrawer;
     document.getElementById('btn-drawer-cancel').onclick = closeAssetDrawer;
@@ -1131,7 +1131,7 @@
 
   function closeAssetDrawer() {
     state.activeDrawerAssetId = null;
-    document.getElementById('asset-drawer').classList.add('translate-x-full');
+    document.getElementById('asset-drawer').classList.add('translate-x-full', 'opacity-0', 'pointer-events-none');
     document.getElementById('asset-drawer-backdrop').classList.add('hidden');
   }
 
@@ -1142,17 +1142,17 @@
     const root = document.getElementById('modal-root');
     const contentHtml = bodyHtml !== undefined
       ? `
-        <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between flex-shrink-0">
-          <h3 class="text-sm font-bold">${esc(titleOrHtml)}</h3>
-          <button type="button" onclick="window.App.closeModal()" class="text-slate-400 hover:text-white px-1">✕</button>
+        <div class="px-5 py-3.5 border-b border-border-hairline flex items-center justify-between flex-shrink-0">
+          <h3 class="text-sm font-semibold text-ink-primary">${esc(titleOrHtml)}</h3>
+          <button type="button" onclick="window.App.closeModal()" aria-label="Close modal" class="glass-pill w-7 h-7 inline-flex items-center justify-center text-ink-secondary hover:text-ink-primary text-xs">✕</button>
         </div>
         <div class="p-5 overflow-y-auto flex-1">${bodyHtml}</div>
       `
       : titleOrHtml;
 
     root.innerHTML = `
-      <div id="modal-backdrop" class="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div id="modal-backdrop" class="fixed inset-0 bg-canvas/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-chrome rounded-shell max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
           ${contentHtml}
         </div>
       </div>
@@ -1176,42 +1176,42 @@
     const pillars = (state.data.config.pillars || []).filter(p => p.Client_ID === state.prefs.selectedClientId && p.Pillar_Status !== 'Archived');
     const enums = state.data.config.enums || {};
     openModal(`
-      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
-        <h3 class="text-sm font-bold">+ Quick Capture (Spontaneous Note or Raw Insight)</h3>
-        <button onclick="window.App.closeModal()" class="text-slate-400 hover:text-white">✕</button>
+      <div class="px-5 py-3.5 border-b border-border-hairline flex items-center justify-between flex-shrink-0">
+        <h3 class="text-sm font-semibold text-ink-primary">+ Quick Capture (Spontaneous Note or Raw Insight)</h3>
+        <button type="button" onclick="window.App.closeModal()" aria-label="Close modal" class="glass-pill w-7 h-7 inline-flex items-center justify-center text-ink-secondary hover:text-ink-primary text-xs">✕</button>
       </div>
       <div class="p-5 space-y-4 overflow-y-auto text-xs">
         <div class="flex gap-2">
-          <button id="qc-tab-note" class="px-3 py-1.5 rounded-lg bg-teal-600 text-white font-semibold">00_Spontaneous_Note (Asset)</button>
-          <button id="qc-tab-insight" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-semibold">Raw_Capture (Insight)</button>
+          <button id="qc-tab-note" class="glass-cta px-3.5 py-1.5 font-semibold">00_Spontaneous_Note (Asset)</button>
+          <button id="qc-tab-insight" class="glass-pill px-3.5 py-1.5 font-semibold text-ink-secondary">Raw_Capture (Insight)</button>
         </div>
         <form id="qc-form" class="space-y-3">
           <input type="hidden" name="mode" id="qc-mode" value="note" />
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block font-semibold text-slate-700 mb-1">Pillar</label>
-              <select name="Pillar_ID" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white">
+              <label class="block font-semibold text-ink-secondary mb-1">Pillar</label>
+              <select name="Pillar_ID" class="glass-input w-full px-3 py-2 text-xs">
                 ${pillars.length ? pillars.map(p => `<option value="${esc(p.Pillar_ID)}">${esc(p.Pillar_ID)} — ${esc(p.Pillar_Name)}</option>`).join('') : '<option value="">No active pillars</option>'}
               </select>
             </div>
             <div id="qc-channel-wrap">
-              <label class="block font-semibold text-slate-700 mb-1">Channel</label>
-              <select name="Channel" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white">
+              <label class="block font-semibold text-ink-secondary mb-1">Channel</label>
+              <select name="Channel" class="glass-input w-full px-3 py-2 text-xs">
                 ${(enums.Channels || []).map(ch => `<option value="${esc(ch)}">${esc(ch)}</option>`).join('')}
               </select>
             </div>
           </div>
           <div>
-            <label id="qc-title-label" class="block font-semibold text-slate-700 mb-1">Working Title / Spark</label>
-            <input name="title" required placeholder="e.g. POV: 3-ingredient reset after winter windburn" class="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+            <label id="qc-title-label" class="block font-semibold text-ink-secondary mb-1">Working Title / Spark</label>
+            <input name="title" required placeholder="e.g. POV: 3-ingredient reset after winter windburn" class="glass-input w-full px-3 py-2 text-xs" />
           </div>
           <div>
-            <label id="qc-body-label" class="block font-semibold text-slate-700 mb-1">0–3s Hook / Core Observation</label>
-            <textarea name="body" rows="3" placeholder="Write the raw hook, quote, or creative beat..." class="w-full px-2.5 py-1.5 rounded border border-slate-300"></textarea>
+            <label id="qc-body-label" class="block font-semibold text-ink-secondary mb-1">0–3s Hook / Core Observation</label>
+            <textarea name="body" rows="3" placeholder="Write the raw hook, quote, or creative beat..." class="glass-input w-full px-3 py-2 text-xs"></textarea>
           </div>
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" onclick="window.App.closeModal()" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold text-slate-700">Cancel</button>
-            <button type="submit" class="px-4 py-2 rounded-lg bg-teal-600 text-white font-semibold hover:bg-teal-700">Save Capture</button>
+          <div class="flex justify-end gap-2 pt-2 border-t border-border-hairline">
+            <button type="button" onclick="window.App.closeModal()" class="glass-pill px-4 h-8 font-semibold text-ink-secondary hover:text-ink-primary">Cancel</button>
+            <button type="submit" class="glass-cta px-4 h-8 font-semibold">Save Capture</button>
           </div>
         </form>
       </div>
@@ -1222,16 +1222,16 @@
     const modeInp = document.getElementById('qc-mode');
     tabNote.onclick = () => {
       modeInp.value = 'note';
-      tabNote.className = 'px-3 py-1.5 rounded-lg bg-teal-600 text-white font-semibold';
-      tabIns.className = 'px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-semibold';
+      tabNote.className = 'glass-cta px-3.5 py-1.5 font-semibold';
+      tabIns.className = 'glass-pill px-3.5 py-1.5 font-semibold text-ink-secondary';
       document.getElementById('qc-channel-wrap').classList.remove('hidden');
       document.getElementById('qc-title-label').textContent = 'Working Title / Spark';
       document.getElementById('qc-body-label').textContent = '0–3s Hook / Raw Concept';
     };
     tabIns.onclick = () => {
       modeInp.value = 'insight';
-      tabIns.className = 'px-3 py-1.5 rounded-lg bg-teal-600 text-white font-semibold';
-      tabNote.className = 'px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-semibold';
+      tabIns.className = 'glass-cta px-3.5 py-1.5 font-semibold';
+      tabNote.className = 'glass-pill px-3.5 py-1.5 font-semibold text-ink-secondary';
       document.getElementById('qc-channel-wrap').classList.add('hidden');
       document.getElementById('qc-title-label').textContent = 'Headline Signal';
       document.getElementById('qc-body-label').textContent = 'Core Observation / Customer Verbatim';
@@ -1290,29 +1290,29 @@
 
   function openSopModal() {
     openModal(`
-      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
-        <h3 class="text-sm font-bold">60-Second Onboarding &amp; Role SOP Guide</h3>
-        <button onclick="window.App.closeModal()" class="text-slate-400 hover:text-white">✕</button>
+      <div class="px-5 py-3.5 border-b border-border-hairline flex items-center justify-between flex-shrink-0">
+        <h3 class="text-sm font-semibold text-ink-primary">60-Second Onboarding &amp; Role SOP Guide</h3>
+        <button type="button" onclick="window.App.closeModal()" aria-label="Close modal" class="glass-pill w-7 h-7 inline-flex items-center justify-center text-ink-secondary hover:text-ink-primary text-xs">✕</button>
       </div>
       <div class="p-5 space-y-4 overflow-y-auto text-xs leading-relaxed">
-        <div class="bg-teal-50 border border-teal-200 rounded-lg p-3">
-          <div class="font-bold text-teal-900">7 + 1 Architecture: Google Sheets DB + Static Web App</div>
-          <p class="text-teal-800 mt-1">Start in <strong>0. Start Here &amp; Setup</strong> to configure Clients, Team Members, Campaigns, Events, and your Apps Script API URL. All top-bar selectors save to your browser's <code class="font-mono">localStorage</code>—teammates never overwrite each other's session.</p>
+        <div class="glass-card border-primary/30 bg-primary/10 p-3.5">
+          <div class="font-bold text-primary-ink">7 + 1 Architecture: Google Sheets DB + Static Web App</div>
+          <p class="text-ink-secondary mt-1">Start in <strong class="text-ink-primary">0. Start Here &amp; Setup</strong> to configure Clients, Team Members, Campaigns, Events, and your Apps Script API URL. All top-bar selectors save to your browser's <code class="font-mono text-primary-ink">localStorage</code>—teammates never overwrite each other's session.</p>
         </div>
         <div class="grid grid-cols-2 gap-2.5">
-          <div class="p-2.5 rounded-lg border border-slate-200"><span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">Demo / Live Pill</span><p class="mt-1 text-slate-600">Click the top-right pill anytime to jump to <strong>API &amp; Master Setup</strong> and connect your live Google Sheet.</p></div>
-          <div class="p-2.5 rounded-lg border border-slate-200"><span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">Governance Flags</span><p class="mt-1 text-slate-600">Flags <strong>OUT OF SCOPE</strong> revisions, <strong>BREACHED</strong> SLAs, <strong>Missing QA</strong>, and <strong>Stale Insights</strong> automatically.</p></div>
+          <div class="glass-card p-3"><span class="glass-badge glass-badge-warning px-2.5 py-0.5">Demo / Live Pill</span><p class="mt-1.5 text-ink-secondary">Click the top-right pill anytime to jump to <strong class="text-ink-primary">API &amp; Master Setup</strong> and connect your live Google Sheet.</p></div>
+          <div class="glass-card p-3"><span class="glass-badge glass-badge-danger px-2.5 py-0.5">Governance Flags</span><p class="mt-1.5 text-ink-secondary">Flags <strong class="text-ink-primary">OUT OF SCOPE</strong> revisions, <strong class="text-ink-primary">BREACHED</strong> SLAs, <strong class="text-ink-primary">Missing QA</strong>, and <strong class="text-ink-primary">Stale Insights</strong> automatically.</p></div>
         </div>
         <div class="space-y-1.5">
-          <div class="font-bold text-slate-900">7 + 1 Workspace Map</div>
-          <ul class="list-disc pl-5 space-y-1 text-slate-700">
-            <li><strong>0. Start Here &amp; Setup:</strong> Manage Clients (Briefs/SLAs/3×2 KPIs), Team Members, Campaigns, Events, and API connection.</li>
-            <li><strong>1. Executive Radar:</strong> Monitor airing campaigns, Global Client Scorecard, Team Capacity, and System Health Inspector.</li>
-            <li><strong>2. Strategy Lab:</strong> Marketing Intel + AI Batch Importer, 6 Customer Lenses, Empathy/VPC/JTBD/TTM, 6-Stage Trend Funnel, WIN Bets &amp; Go/No-Go.</li>
-            <li><strong>3. Brainstorm Studio:</strong> Sticky AI Quick Look Rail beside Big Idea, 100%-balanced Pillars, Video Scripts &amp; Spontaneous Notes.</li>
-            <li><strong>4. Client Hub &amp; Calendar:</strong> Client Guardrails, Pillar &amp; 70/20/10 Mix Pulse, Full-Month Dual-Layer Calendar, and QA-gated Kanban.</li>
-            <li><strong>5. Role Queues &amp; Shoots:</strong> Ready vs. Blocked personal queues + printable <code>Location → Talent</code> Batch Shoot Call Sheet.</li>
-            <li><strong>6. 3×2 Impact &amp; ROI:</strong> 3×2 Matrix (Right-to-Left), Strategy → Pillar Rollup, Video Diagnostics, AI Advisor &amp; 1-Click Insight Promotion.</li>
+          <div class="font-bold text-ink-primary">7 + 1 Workspace Map</div>
+          <ul class="list-disc pl-5 space-y-1 text-ink-secondary">
+            <li><strong class="text-ink-primary">0. Start Here &amp; Setup:</strong> Manage Clients (Briefs/SLAs/3×2 KPIs), Team Members, Campaigns, Events, and API connection.</li>
+            <li><strong class="text-ink-primary">1. Executive Radar:</strong> Monitor airing campaigns, Global Client Scorecard, Team Capacity, and System Health Inspector.</li>
+            <li><strong class="text-ink-primary">2. Strategy Lab:</strong> Marketing Intel + AI Batch Importer, 6 Customer Lenses, Empathy/VPC/JTBD/TTM, 6-Stage Trend Funnel, WIN Bets &amp; Go/No-Go.</li>
+            <li><strong class="text-ink-primary">3. Brainstorm Studio:</strong> Sticky AI Quick Look Rail beside Big Idea, 100%-balanced Pillars, Video Scripts &amp; Spontaneous Notes.</li>
+            <li><strong class="text-ink-primary">4. Client Hub &amp; Calendar:</strong> Client Guardrails, Pillar &amp; 70/20/10 Mix Pulse, Full-Month Dual-Layer Calendar, and QA-gated Kanban.</li>
+            <li><strong class="text-ink-primary">5. Role Queues &amp; Shoots:</strong> Ready vs. Blocked personal queues + printable <code class="font-mono text-primary-ink">Location → Talent</code> Batch Shoot Call Sheet.</li>
+            <li><strong class="text-ink-primary">6. 3×2 Impact &amp; ROI:</strong> 3×2 Matrix (Right-to-Left), Strategy → Pillar Rollup, Video Diagnostics, AI Advisor &amp; 1-Click Insight Promotion.</li>
           </ul>
         </div>
       </div>
@@ -1327,6 +1327,9 @@
     if (viewName === 'setup' && subTab) state.prefs.setupSubTab = subTab;
     savePrefs();
     renderCurrentView();
+    if (typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
   }
 
   function renderCurrentView() {
@@ -1336,11 +1339,11 @@
 
     document.querySelectorAll('#sidebar-nav .nav-btn').forEach(btn => {
       const active = btn.dataset.view === view;
-      btn.className = `nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-left transition ${active ? 'nav-btn-active' : 'nav-btn-inactive'}`;
+      btn.className = `nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-full text-xs font-semibold text-left transition duration-state-change ${active ? 'nav-btn-active' : 'nav-btn-inactive'}`;
     });
 
     if (state.views[view]) state.views[view](root);
-    else root.innerHTML = `<div class="p-8 text-center text-sm text-slate-500">Loading view "${esc(view)}"...</div>`;
+    else root.innerHTML = `<div class="p-8 text-center text-sm text-ink-secondary">Loading view "${esc(view)}"...</div>`;
   }
 
   function init() {
