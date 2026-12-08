@@ -705,7 +705,7 @@
       return ins;
     }
     if (action === 'batchImportInsights') {
-      const rows = payload.rows || [];
+      const rows = payload.rows || payload.records || [];
       rows.forEach(r => state.data.insights.push({ ...r, Updated_At: nowIso, Updated_By: user }));
       recomputeDerived();
       renderCurrentView();
@@ -1138,16 +1138,32 @@
   // ==========================================================================
   // MODALS: QUICK CAPTURE & 60-SECOND SOP GUIDE
   // ==========================================================================
-  function openModal(html) {
+  function openModal(titleOrHtml, bodyHtml) {
     const root = document.getElementById('modal-root');
+    const contentHtml = bodyHtml !== undefined
+      ? `
+        <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between flex-shrink-0">
+          <h3 class="text-sm font-bold">${esc(titleOrHtml)}</h3>
+          <button type="button" onclick="window.App.closeModal()" class="text-slate-400 hover:text-white px-1">✕</button>
+        </div>
+        <div class="p-5 overflow-y-auto flex-1">${bodyHtml}</div>
+      `
+      : titleOrHtml;
+
     root.innerHTML = `
-      <div class="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4">
+      <div id="modal-backdrop" class="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4">
         <div class="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-          ${html}
+          ${contentHtml}
         </div>
       </div>
     `;
     root.classList.remove('hidden');
+    const backdrop = document.getElementById('modal-backdrop');
+    if (backdrop) {
+      backdrop.onclick = (e) => {
+        if (e.target && e.target.id === 'modal-backdrop') closeModal();
+      };
+    }
   }
 
   function closeModal() {
@@ -1364,6 +1380,12 @@
     document.getElementById('btn-open-settings').onclick = () => navigate('setup', 'clients');
     document.getElementById('btn-open-sop').onclick = openSopModal;
     document.getElementById('asset-drawer-backdrop').onclick = closeAssetDrawer;
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const modalRoot = document.getElementById('modal-root');
+        if (modalRoot && !modalRoot.classList.contains('hidden')) closeModal();
+      }
+    });
 
     renderCurrentView();
     if (!state.prefs.demoMode && state.prefs.apiUrl) {

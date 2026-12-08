@@ -37,7 +37,7 @@ Identify:
     }
 
     const campaigns = getCampaignsForClient(client.Client_ID);
-    const pillars = state.data.config.pillars.filter(p => p.Client_ID === client.Client_ID && p.Status !== 'Archived');
+    const pillars = state.data.config.pillars.filter(p => p.Client_ID === client.Client_ID && p.Pillar_Status !== 'Archived');
     const bets = state.data.insights.filter(i =>
       i.Client_ID === client.Client_ID &&
       (i.Insight_Tier === 'Strategy_To_Win_Bet' || i.Framework_Module === 'Strategy_To_Win_Bet') &&
@@ -51,12 +51,14 @@ Identify:
       if (m.Client_ID !== client.Client_ID) return false;
       const asset = contentMap.get(m.Asset_ID);
       const pillar = asset ? pillarMap.get(asset.Pillar_ID) : null;
+      const trafficMode = Number(m.Paid_Boost_Spend || 0) === 0 ? 'Organic Only' : 'Paid Boost';
+      const channel = asset?.Channel || '';
       if (filters.campaign !== 'ALL' && m.Campaign_ID !== filters.campaign && asset?.Campaign_ID !== filters.campaign) return false;
       if (filters.pillar !== 'ALL' && asset?.Pillar_ID !== filters.pillar) return false;
       if (filters.bet !== 'ALL' && pillar?.Backed_By_Bet_ID !== filters.bet) return false;
-      if (filters.channel !== 'ALL' && (m.Channel || asset?.Channel) !== filters.channel) return false;
-      if (filters.window !== 'ALL' && m.Measurement_Window !== filters.window) return false;
-      if (filters.trafficMode !== 'ALL' && m.Traffic_Mode !== filters.trafficMode) return false;
+      if (filters.channel !== 'ALL' && channel !== filters.channel) return false;
+      if (filters.window !== 'ALL' && m.Snapshot_Window !== filters.window) return false;
+      if (filters.trafficMode !== 'ALL' && trafficMode !== filters.trafficMode) return false;
       return true;
     });
 
@@ -65,7 +67,7 @@ Identify:
       const stageRows = rows.filter(r => r.Primary_Funnel_Stage === stage);
       const count = stageRows.length;
       const views = stageRows.reduce((s, r) => s + (Number(r.Impressions_Views) || 0), 0);
-      const reach = stageRows.reduce((s, r) => s + (Number(r.Reach_Unique) || 0), 0);
+      const reach = stageRows.reduce((s, r) => s + (Number(r.Reach) || 0), 0);
       const avgHook = count ? stageRows.reduce((s, r) => s + (Number(r['Hook_Rate_%']) || 0), 0) / count : 0;
       const avgER = count ? stageRows.reduce((s, r) => s + (Number(r['ER_%']) || 0), 0) / count : 0;
       const leadsOrders = stageRows.reduce((s, r) => s + (Number(r.Leads_Generated) || 0) + (Number(r.Orders_NewUsers) || 0), 0);
@@ -135,17 +137,27 @@ Identify:
     const midDrop = rows.filter(r => (Number(r['Hook_Rate_%']) || 0) >= targetHook && (Number(r['ER_%']) || 0) < (Number(client['Target_ER_%']) || 0.04));
     const offerLeak = rows.filter(r => r.Primary_Funnel_Stage === '3. Conversion' && r.Pair_Health_Status !== 'Healthy Scale');
     const scaleWinners = rows.filter(r => r.Pair_Health_Status === 'Healthy Scale');
-    const unpromotedWinners = scaleWinners.filter(r => !r.Promoted_To_Insight_ID);
+    const unpromotedWinners = scaleWinners.filter(r => !r['Promoted_To_Insight?']);
 
-    const channels = [...new Set(state.data.analytics.filter(m => m.Client_ID === client.Client_ID).map(m => m.Channel).filter(Boolean))];
-    const windows = [...new Set(state.data.analytics.filter(m => m.Client_ID === client.Client_ID).map(m => m.Measurement_Window).filter(Boolean))];
-    const decisions = state.data.config.enums?.Action_Decisions || ['Scale / Make Sequels', 'Iterate Hook Only', 'Iterate Offer / CTA', 'Retire / Kill'];
+    const channels = [...new Set(
+      state.data.analytics
+        .filter(m => m.Client_ID === client.Client_ID)
+        .map(m => contentMap.get(m.Asset_ID)?.Channel || '')
+        .filter(Boolean)
+    )];
+    const windows = [...new Set(
+      state.data.analytics
+        .filter(m => m.Client_ID === client.Client_ID)
+        .map(m => m.Snapshot_Window)
+        .filter(Boolean)
+    )];
+    const decisions = state.data.config.enums?.Decision_Tags || ['Scale (Replicate)', 'Expand / Boost', 'Iterate (Hook/Edit)', 'Hold (Monitor)', 'Kill (Stop)'];
 
     root.innerHTML = `
       <div class="space-y-6">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h2 class="text-xl font-bold text-slate-900">6. 3×2 Impact & ROI Engine</h2>
+            <h2 class="text-xl font-bold text-slate-900">6. 3×2 Impact &amp; ROI Engine</h2>
             <p class="text-xs text-slate-500">Measure Scale × Efficiency across Reach, Engagement, and Conversion for <strong>${esc(client.Client_Name)}</strong>.</p>
           </div>
           <div class="flex items-center gap-2">
@@ -185,8 +197,8 @@ Identify:
           </select>
           <select id="imp-f-mode" class="px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white">
             <option value="ALL">All Traffic</option>
-            <option value="Organic_Only" ${filters.trafficMode === 'Organic_Only' ? 'selected' : ''}>Organic_Only</option>
-            <option value="Paid_Boost" ${filters.trafficMode === 'Paid_Boost' ? 'selected' : ''}>Paid_Boost</option>
+            <option value="Organic Only" ${filters.trafficMode === 'Organic Only' ? 'selected' : ''}>Organic Only</option>
+            <option value="Paid Boost" ${filters.trafficMode === 'Paid Boost' ? 'selected' : ''}>Paid Boost</option>
           </select>
         </div>
 
@@ -249,7 +261,7 @@ Identify:
 
         <!-- MODULE 2B: Video Diagnostic Leaderboard -->
         <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm overflow-x-auto">
-          <h3 class="text-sm font-bold text-slate-800 mb-3">Module 2B: Video Diagnostic & Action Ledger (${rows.length})</h3>
+          <h3 class="text-sm font-bold text-slate-800 mb-3">Module 2B: Video Diagnostic &amp; Action Ledger (${rows.length})</h3>
           <table class="w-full text-xs text-left border-collapse">
             <thead>
               <tr class="border-b border-slate-200 text-slate-500 uppercase text-[10px]">
@@ -275,7 +287,7 @@ Identify:
                   <tr class="hover:bg-slate-50">
                     <td class="py-2 pr-3">
                       <button data-open-asset="${esc(m.Asset_ID)}" class="font-semibold text-indigo-700 hover:underline text-left">${esc(asset?.Working_Title || m.Asset_ID)}</button>
-                      <div class="text-[10px] text-slate-400 font-mono">${esc(m.Metric_ID)} · ${esc(m.Channel || '')} · ${esc(m.Measurement_Window || '')}</div>
+                      <div class="text-[10px] text-slate-400 font-mono">${esc(m.Metric_ID)} · ${esc(asset?.Channel || '')} · ${esc(m.Snapshot_Window || '')}</div>
                     </td>
                     <td class="py-2 pr-3">${esc(m.Primary_Funnel_Stage)}</td>
                     <td class="py-2 pr-3 text-right font-mono">${fmtNum(m.Impressions_Views)}</td>
@@ -318,9 +330,9 @@ Identify:
               </div>
             </div>
             <div class="space-y-1.5 text-xs">
-              ${rows.filter(r => r.AI_Diagnosis_Note).slice(0, 4).map(r => `
+              ${rows.filter(r => r.AI_Optimization_Note).slice(0, 4).map(r => `
                 <div class="p-2 bg-slate-50 border border-slate-200 rounded">
-                  <span class="font-mono font-bold text-indigo-700">${esc(r.Metric_ID)}:</span> ${esc(r.AI_Diagnosis_Note)}
+                  <span class="font-mono font-bold text-indigo-700">${esc(r.Metric_ID)}:</span> ${esc(r.AI_Optimization_Note)}
                 </div>
               `).join('')}
             </div>
@@ -376,6 +388,7 @@ Identify:
       sel.addEventListener('change', async (e) => {
         const metricId = sel.getAttribute('data-action-metric');
         await apiPost('updateAnalytics', { metricId, fields: { Action_Decision: e.target.value } });
+        toast(`Updated ${metricId} → ${e.target.value}`, 'success');
       });
     });
 
@@ -395,19 +408,26 @@ Identify:
             Headline_Signal: `Proven Winner: ${asset?.Working_Title || w?.Asset_ID}`,
             Core_Observation_Truth: `Metric ${metricId} (${w?.Primary_Funnel_Stage}) achieved Healthy Scale with ${fmtNum(w?.Impressions_Views || 0)} views and ${fmtPct(w?.['Hook_Rate_%'] || 0)} Hook Rate.`,
             Actionable_Angle_HowToWin: asset?.Hook_3Sec || 'Replicate winning hook & format',
+            Confidence: 'High (2+ Sources)',
+            Shelf_Life: 'Evergreen',
+            Date_Logged: new Date().toISOString().slice(0, 10),
             Status: 'Go_Approved'
           }
         });
+        toast(`Promoted ${metricId} to DB_INSIGHTS`, 'success');
       });
     });
   }
 
   function openLogMetricModal(clientId) {
     const assets = state.data.content.filter(a => a.Client_ID === clientId && a.Current_Stage !== '99_Killed');
-    const stages = ['1. Reach', '2. Engagement', '3. Conversion'];
+    const decisions = state.data.config.enums?.Decision_Tags || ['Scale (Replicate)', 'Expand / Boost', 'Iterate (Hook/Edit)', 'Hold (Monitor)', 'Kill (Stop)'];
+    const windows = ['48-Hour', '7-Day', '28-Day'];
+    const today = new Date().toISOString().slice(0, 10);
+
     const bodyHtml = `
       <form id="log-metric-form" class="space-y-3">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Asset *</label>
             <select name="Asset_ID" required class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
@@ -415,26 +435,45 @@ Identify:
             </select>
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Funnel Stage</label>
-            <select name="Primary_Funnel_Stage" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
-              ${stages.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Snapshot Window</label>
+            <select name="Snapshot_Window" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${windows.map(w => `<option value="${esc(w)}" ${w === '7-Day' ? 'selected' : ''}>${esc(w)}</option>`).join('')}
             </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Capture Date</label>
+            <input type="date" name="Capture_Date" value="${today}" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg">
           </div>
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div><label class="block text-[11px] font-semibold text-slate-600">Reach</label><input type="number" name="Reach" value="8500" class="w-full px-2 py-1.5 text-xs border rounded"></div>
           <div><label class="block text-[11px] font-semibold text-slate-600">Views</label><input type="number" name="Impressions_Views" value="10000" class="w-full px-2 py-1.5 text-xs border rounded"></div>
           <div><label class="block text-[11px] font-semibold text-slate-600">3s Views</label><input type="number" name="ThreeSec_Views" value="3200" class="w-full px-2 py-1.5 text-xs border rounded"></div>
-          <div><label class="block text-[11px] font-semibold text-slate-600">Likes/Comments</label><input type="number" name="Likes_Comments" value="450" class="w-full px-2 py-1.5 text-xs border rounded"></div>
-          <div><label class="block text-[11px] font-semibold text-slate-600">Orders</label><input type="number" name="Orders_NewUsers" value="25" class="w-full px-2 py-1.5 text-xs border rounded"></div>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
           <div><label class="block text-[11px] font-semibold text-slate-600">Clicks</label><input type="number" name="Clicks_Traffic" value="600" class="w-full px-2 py-1.5 text-xs border rounded"></div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div><label class="block text-[11px] font-semibold text-slate-600">Likes / Comments</label><input type="number" name="Likes_Comments" value="450" class="w-full px-2 py-1.5 text-xs border rounded"></div>
+          <div><label class="block text-[11px] font-semibold text-slate-600">Shares / Saves</label><input type="number" name="Shares_Saves" value="120" class="w-full px-2 py-1.5 text-xs border rounded"></div>
+          <div><label class="block text-[11px] font-semibold text-slate-600">Leads</label><input type="number" name="Leads_Generated" value="15" class="w-full px-2 py-1.5 text-xs border rounded"></div>
+          <div><label class="block text-[11px] font-semibold text-slate-600">Orders / New Users</label><input type="number" name="Orders_NewUsers" value="25" class="w-full px-2 py-1.5 text-xs border rounded"></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <div><label class="block text-[11px] font-semibold text-slate-600">Paid Spend ($)</label><input type="number" step="0.01" name="Paid_Boost_Spend" value="0" class="w-full px-2 py-1.5 text-xs border rounded"></div>
           <div><label class="block text-[11px] font-semibold text-slate-600">Revenue ($)</label><input type="number" step="0.01" name="Revenue" value="1200" class="w-full px-2 py-1.5 text-xs border rounded"></div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600">Action Decision</label>
+            <select name="Action_Decision" class="w-full px-2 py-1.5 text-xs border rounded bg-white">
+              ${decisions.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">AI Optimization Note</label>
+          <textarea name="AI_Optimization_Note" rows="2" class="w-full px-2 py-1.5 text-xs border rounded" placeholder="Diagnostic takeaway or next creative iteration..."></textarea>
         </div>
         <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
           <button type="button" id="lm-cancel" class="px-4 py-2 text-xs font-semibold bg-slate-100 text-slate-600 rounded-lg">Cancel</button>
-          <button type="submit" class="px-4 py-2 text-xs font-semibold bg-indigo-600 text-white rounded-lg">Save Metric</button>
+          <button type="submit" class="px-4 py-2 text-xs font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">Save Metric</button>
         </div>
       </form>
     `;
@@ -444,25 +483,29 @@ Identify:
       e.preventDefault();
       const fd = new FormData(e.target);
       const asset = assets.find(a => a.Asset_ID === fd.get('Asset_ID'));
-      const spend = Number(fd.get('Paid_Boost_Spend')) || 0;
       await apiPost('logAnalytics', {
         fields: {
           Asset_ID: fd.get('Asset_ID'),
           Client_ID: clientId,
           Campaign_ID: asset?.Campaign_ID || '',
-          Channel: asset?.Channel || 'TikTok',
-          Measurement_Window: '7D_Post',
-          Traffic_Mode: spend > 0 ? 'Paid_Boost' : 'Organic_Only',
-          Primary_Funnel_Stage: fd.get('Primary_Funnel_Stage'),
+          Snapshot_Window: fd.get('Snapshot_Window') || '7-Day',
+          Capture_Date: fd.get('Capture_Date') || today,
+          Reach: Number(fd.get('Reach')) || 0,
           Impressions_Views: Number(fd.get('Impressions_Views')) || 0,
           ThreeSec_Views: Number(fd.get('ThreeSec_Views')) || 0,
           Likes_Comments: Number(fd.get('Likes_Comments')) || 0,
+          Shares_Saves: Number(fd.get('Shares_Saves')) || 0,
           Clicks_Traffic: Number(fd.get('Clicks_Traffic')) || 0,
+          Leads_Generated: Number(fd.get('Leads_Generated')) || 0,
           Orders_NewUsers: Number(fd.get('Orders_NewUsers')) || 0,
-          Paid_Boost_Spend: spend,
-          Revenue: Number(fd.get('Revenue')) || 0
+          Paid_Boost_Spend: Number(fd.get('Paid_Boost_Spend')) || 0,
+          Revenue: Number(fd.get('Revenue')) || 0,
+          Action_Decision: fd.get('Action_Decision') || 'Hold (Monitor)',
+          AI_Optimization_Note: fd.get('AI_Optimization_Note') || '',
+          'Promoted_To_Insight?': false
         }
       });
+      toast('Logged metric snapshot', 'success');
       closeModal();
     });
   }

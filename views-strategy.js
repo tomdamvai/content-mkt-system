@@ -28,8 +28,13 @@ Each object must have:
   "Headline_Signal": "Short punchy title",
   "Core_Observation_Truth": "2-3 sentences of concrete evidence or observation",
   "Actionable_Angle_HowToWin": "Specific creative angle, hook, or strategic bet",
-  "Confidence": "High (2+ Sources)" | "Medium" | "Low"
+  "Confidence": "High (2+ Sources)" | "Medium (1 Source)" | "Low / Hypothesis"
 }`;
+
+  function computeRefreshDueDate(shelfLife) {
+    const days = shelfLife === 'Time-Sensitive' ? 30 : 90;
+    return new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+  }
 
   // ---------------------------------------------------------------------------
   // HELPER: Open Insight Create/Edit Modal
@@ -37,19 +42,25 @@ Each object must have:
   function openInsightModal(existing = null, defaultModule = 'Mkt_Market', defaultTier = 'Validated_Finding') {
     const clientId = state.prefs.selectedClientId;
     const campaigns = getCampaignsForClient(clientId);
-    const campId = state.prefs.selectedCampaignId !== 'ALL'
+    const campId = (state.prefs.selectedCampaignId && state.prefs.selectedCampaignId !== 'ALL')
       ? state.prefs.selectedCampaignId
       : (campaigns[0]?.Campaign_ID || '');
     const isEdit = !!existing;
+    const enums = state.data.config.enums || {};
 
-    const modules = [
+    const modules = enums.Framework_Modules || [
       'Mkt_Market', 'Mkt_Competitive', 'Mkt_Product', 'Mkt_Customer', 'Social_Listening', 'Viral_Video_Audit',
       'Cust_Demographic', 'Cust_Psychographic', 'Cust_Behavioral', 'Cust_Journey', 'Cust_Feedback', 'Cust_Purchase',
       'Framework_Empathy_Map', 'Framework_VPC', 'Framework_JTBD', 'Framework_TTM',
       'Trend_Funnel', 'STP_Where_To_Play', 'Strategy_To_Win_Bet', 'Post_Campaign_Learning', 'Raw_Capture'
     ];
-    const tiers = ['Raw_Capture', 'Validated_Finding', 'Strategy_To_Win_Bet'];
+    const tiers = enums.Insight_Tiers || ['Raw_Capture', 'Validated_Finding', 'Strategy_To_Win_Bet'];
+    const confLevels = enums.Confidence_Levels || ['High (2+ Sources)', 'Medium (1 Source)', 'Low / Hypothesis'];
+    const usedForTags = enums.Used_For_Tags || ['Hook', 'Format', 'Angle', 'Positioning', 'Offer / CTA'];
+    const shelfLives = ['Evergreen', 'Time-Sensitive'];
     const statuses = ['Active', 'Go_Approved', 'Parked', 'Archived'];
+    const defaultShelf = existing?.Shelf_Life || 'Evergreen';
+    const defaultRefresh = existing?.Refresh_Due_Date || computeRefreshDueDate(defaultShelf);
 
     const bodyHtml = `
       <form id="insight-form" class="space-y-4">
@@ -82,7 +93,9 @@ Each object must have:
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Used For</label>
-            <input type="text" name="Used_For" value="${esc(existing?.Used_For || 'Hook')}" placeholder="Hook / Format / Angle / Positioning" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg">
+            <select name="Used_For" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${usedForTags.map(u => `<option value="${esc(u)}" ${(existing?.Used_For || 'Hook') === u ? 'selected' : ''}>${esc(u)}</option>`).join('')}
+            </select>
           </div>
         </div>
 
@@ -108,13 +121,28 @@ Each object must have:
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Confidence</label>
-            <input type="text" name="Confidence" value="${esc(existing?.Confidence || 'High (2+ Sources)')}" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg">
+            <select name="Confidence" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${confLevels.map(c => `<option value="${esc(c)}" ${(existing?.Confidence || confLevels[0]) === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+            </select>
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Status</label>
             <select name="Status" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
               ${statuses.map(s => `<option value="${esc(s)}" ${(existing?.Status || 'Active') === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
             </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Shelf Life</label>
+            <select name="Shelf_Life" id="insight-shelf-life" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${shelfLives.map(sl => `<option value="${esc(sl)}" ${defaultShelf === sl ? 'selected' : ''}>${esc(sl)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Refresh Due Date</label>
+            <input type="date" name="Refresh_Due_Date" id="insight-refresh-due" value="${esc(defaultRefresh)}" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg">
           </div>
         </div>
 
@@ -127,9 +155,14 @@ Each object must have:
 
     openModal(isEdit ? `Edit Insight ${existing.Insight_ID}` : 'New Strategy / Research Insight', bodyHtml);
     document.getElementById('modal-cancel-btn')?.addEventListener('click', closeModal);
+    document.getElementById('insight-shelf-life')?.addEventListener('change', (e) => {
+      const dueEl = document.getElementById('insight-refresh-due');
+      if (dueEl && !isEdit) dueEl.value = computeRefreshDueDate(e.target.value);
+    });
     document.getElementById('insight-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
+      const shelfLife = fd.get('Shelf_Life') || 'Evergreen';
       const fields = {
         Client_ID: clientId,
         Campaign_ID: fd.get('Campaign_ID') || '',
@@ -140,13 +173,18 @@ Each object must have:
         Core_Observation_Truth: fd.get('Core_Observation_Truth') || '',
         Actionable_Angle_HowToWin: fd.get('Actionable_Angle_HowToWin') || '',
         Evidence_Refs: fd.get('Evidence_Refs') || '',
-        Confidence: fd.get('Confidence') || 'Medium',
+        Confidence: fd.get('Confidence') || 'Medium (1 Source)',
+        Shelf_Life: shelfLife,
+        Date_Logged: existing?.Date_Logged || new Date().toISOString().slice(0, 10),
+        Refresh_Due_Date: fd.get('Refresh_Due_Date') || computeRefreshDueDate(shelfLife),
         Status: fd.get('Status') || 'Active'
       };
       if (isEdit) {
         await apiPost('updateInsight', { insightId: existing.Insight_ID, fields });
+        toast(`Updated insight ${existing.Insight_ID}`, 'success');
       } else {
         await apiPost('createInsight', { fields });
+        toast('Created new insight', 'success');
       }
       closeModal();
     });
@@ -158,7 +196,7 @@ Each object must have:
   function openAiBatchModal() {
     const clientId = state.prefs.selectedClientId;
     const campaigns = getCampaignsForClient(clientId);
-    const campId = state.prefs.selectedCampaignId !== 'ALL'
+    const campId = (state.prefs.selectedCampaignId && state.prefs.selectedCampaignId !== 'ALL')
       ? state.prefs.selectedCampaignId
       : (campaigns[0]?.Campaign_ID || '');
 
@@ -187,7 +225,7 @@ Each object must have:
         <div id="batch-preview-box" class="hidden p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700"></div>
 
         <div class="flex items-center justify-between pt-2 border-t border-slate-200">
-          <button type="button" id="btn-preview-batch" class="px-3 py-2 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200">Validate & Preview JSON</button>
+          <button type="button" id="btn-preview-batch" class="px-3 py-2 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200">Validate &amp; Preview JSON</button>
           <div class="flex items-center gap-2">
             <button type="button" id="batch-cancel-btn" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg">Cancel</button>
             <button type="button" id="btn-submit-batch" class="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700">Import to DB_INSIGHTS</button>
@@ -209,6 +247,8 @@ Each object must have:
       const arr = JSON.parse(cleaned);
       if (!Array.isArray(arr) || !arr.length) throw new Error('Expected a non-empty JSON array.');
       const targetCamp = document.getElementById('batch-camp-id')?.value || '';
+      const today = new Date().toISOString().slice(0, 10);
+      const refresh = computeRefreshDueDate('Evergreen');
       return arr.map(r => ({
         Client_ID: clientId,
         Campaign_ID: r.Campaign_ID || targetCamp,
@@ -218,7 +258,10 @@ Each object must have:
         Headline_Signal: r.Headline_Signal || 'Untitled Insight',
         Core_Observation_Truth: r.Core_Observation_Truth || '',
         Actionable_Angle_HowToWin: r.Actionable_Angle_HowToWin || '',
-        Confidence: r.Confidence || 'Medium',
+        Confidence: r.Confidence || 'Medium (1 Source)',
+        Shelf_Life: r.Shelf_Life || 'Evergreen',
+        Date_Logged: today,
+        Refresh_Due_Date: r.Refresh_Due_Date || refresh,
         Status: 'Active'
       }));
     };
@@ -240,7 +283,8 @@ Each object must have:
     document.getElementById('btn-submit-batch')?.addEventListener('click', async () => {
       try {
         const records = parseRecords();
-        await apiPost('batchImportInsights', { records });
+        await apiPost('batchImportInsights', { rows: records });
+        toast(`Imported ${records.length} insight(s)`, 'success');
         closeModal();
       } catch (err) {
         toast('Invalid JSON: ' + err.message, 'error');
@@ -254,20 +298,27 @@ Each object must have:
   function openPillarModal(existing = null) {
     const clientId = state.prefs.selectedClientId;
     const campaigns = getCampaignsForClient(clientId);
-    const campId = state.prefs.selectedCampaignId !== 'ALL'
+    const campId = (state.prefs.selectedCampaignId && state.prefs.selectedCampaignId !== 'ALL')
       ? state.prefs.selectedCampaignId
       : (campaigns[0]?.Campaign_ID || '');
+    const allClientPillars = (state.data.config.pillars || []).filter(p => p.Client_ID === clientId);
+    const defaultPillarId = existing?.Pillar_ID || `PIL-${clientId.replace('CLI-', '')}-${String(allClientPillars.length + 1).padStart(2, '0')}`;
     const bets = state.data.insights.filter(i =>
       i.Client_ID === clientId &&
       (i.Insight_Tier === 'Strategy_To_Win_Bet' || i.Framework_Module === 'Strategy_To_Win_Bet') &&
       i.Status !== 'Archived'
     );
     const isEdit = !!existing;
-    const roles = ['70_Core_Value', '20_Growth_Trend', '10_Experimental'];
+    const roles = ['Reach (TOFU)', 'Engagement (MOFU)', 'Conversion (BOFU)'];
+    const defaultMixPct = Math.round(Number(existing?.['Target_Mix_%'] ?? 0.35) * 100);
 
     const bodyHtml = `
       <form id="pillar-form" class="space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Pillar_ID *</label>
+            <input type="text" name="Pillar_ID" value="${esc(defaultPillarId)}" ${isEdit ? 'readonly class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-slate-100 font-mono font-bold"' : 'required class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono"'}>
+          </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Campaign *</label>
             <select name="Campaign_ID" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
@@ -275,9 +326,9 @@ Each object must have:
             </select>
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Funnel Role (70/20/10)</label>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Funnel Role</label>
             <select name="Funnel_Role" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
-              ${roles.map(r => `<option value="${esc(r)}" ${(existing?.Funnel_Role || '70_Core_Value') === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}
+              ${roles.map(r => `<option value="${esc(r)}" ${(existing?.Funnel_Role || 'Reach (TOFU)') === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}
             </select>
           </div>
         </div>
@@ -287,10 +338,10 @@ Each object must have:
           <input type="text" name="Pillar_Name" required value="${esc(existing?.Pillar_Name || '')}" placeholder="e.g. Ingredient Myth-Busting" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg">
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Target Mix %</label>
-            <input type="number" name="Target_Mix_%" min="0" max="100" value="${esc(existing?.['Target_Mix_%'] ?? 40)}" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Target Mix (%)</label>
+            <input type="number" name="Target_Mix_%" min="0" max="100" value="${defaultMixPct}" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg">
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Backed By Strategy Bet</label>
@@ -299,11 +350,12 @@ Each object must have:
               ${bets.map(b => `<option value="${esc(b.Insight_ID)}" ${existing?.Backed_By_Bet_ID === b.Insight_ID ? 'selected' : ''}>${esc(b.Insight_ID)} — ${esc(b.Headline_Signal)}</option>`).join('')}
             </select>
           </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Pillar Description / Guardrails</label>
-          <textarea name="Pillar_Description" rows="2" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg" placeholder="What belongs in this pillar...">${esc(existing?.Pillar_Description || '')}</textarea>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Status</label>
+            <select name="Pillar_Status" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${['Active', 'Paused', 'Archived'].map(s => `<option value="${esc(s)}" ${(existing?.Pillar_Status || 'Active') === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+            </select>
+          </div>
         </div>
 
         <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
@@ -318,21 +370,22 @@ Each object must have:
     document.getElementById('pillar-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
+      const pillarId = String(fd.get('Pillar_ID') || defaultPillarId).trim();
       const fields = {
         Client_ID: clientId,
         Campaign_ID: fd.get('Campaign_ID') || '',
         Pillar_Name: fd.get('Pillar_Name'),
         Funnel_Role: fd.get('Funnel_Role'),
-        'Target_Mix_%': Number(fd.get('Target_Mix_%')) || 0,
+        'Target_Mix_%': (Number(fd.get('Target_Mix_%')) || 0) / 100,
         Backed_By_Bet_ID: fd.get('Backed_By_Bet_ID') || '',
-        Pillar_Description: fd.get('Pillar_Description') || '',
-        Status: existing?.Status || 'Active'
+        Pillar_Status: fd.get('Pillar_Status') || 'Active'
       };
       await apiPost('updateCampaignPillar', {
         entityType: 'pillar',
-        id: existing?.Pillar_ID || null,
+        id: pillarId,
         fields
       });
+      toast(`${isEdit ? 'Updated' : 'Created'} pillar ${pillarId}`, 'success');
       closeModal();
     });
   }
@@ -389,17 +442,17 @@ Each object must have:
   function renderStrategy(root) {
     const client = getClientById(state.prefs.selectedClientId);
     if (!client) {
-      root.innerHTML = `<div class="p-8 text-center text-slate-500">Select or create a client in <strong>0. Start Here & Setup</strong> first.</div>`;
+      root.innerHTML = `<div class="p-8 text-center text-slate-500">Select or create a client in <strong>0. Start Here &amp; Setup</strong> first.</div>`;
       return;
     }
 
     const campaigns = getCampaignsForClient(client.Client_ID);
-    const pillars = state.data.config.pillars.filter(p => p.Client_ID === client.Client_ID && p.Status !== 'Archived');
+    const pillars = state.data.config.pillars.filter(p => p.Client_ID === client.Client_ID && p.Pillar_Status !== 'Archived');
     const campId = state.prefs.selectedCampaignId;
     const insights = state.data.insights.filter(i =>
       i.Client_ID === client.Client_ID &&
       i.Status !== 'Archived' &&
-      (campId === 'ALL' || !i.Campaign_ID || i.Campaign_ID === campId)
+      (!campId || campId === 'ALL' || !i.Campaign_ID || i.Campaign_ID === campId)
     );
 
     const isColdStart = campaigns.length === 0 || insights.length <= 1 || pillars.length === 0;
@@ -411,8 +464,8 @@ Each object must have:
       <div class="space-y-5">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h2 class="text-xl font-bold text-slate-900">2. Strategy & Research Lab</h2>
-            <p class="text-xs text-slate-500">4-Quadrant Intelligence, 6 Customer Lenses, 6-Stage Trend Funnel & Strategy-to-Win Bets for <strong>${esc(client.Client_Name)}</strong>.</p>
+            <h2 class="text-xl font-bold text-slate-900">2. Strategy &amp; Research Lab</h2>
+            <p class="text-xs text-slate-500">4-Quadrant Intelligence, 6 Customer Lenses, 6-Stage Trend Funnel &amp; Strategy-to-Win Bets for <strong>${esc(client.Client_Name)}</strong>.</p>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
             <button id="btn-edit-client-brief" class="px-3 py-2 text-xs font-semibold bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50">Edit Client Brief</button>
@@ -425,7 +478,7 @@ Each object must have:
           <div class="p-4 bg-gradient-to-r from-indigo-50 to-sky-50 border border-indigo-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div class="text-xs font-bold uppercase tracking-wider text-indigo-700">Cold-Start Onboarding</div>
-              <div class="text-sm font-semibold text-slate-900 mt-0.5">${campaigns.length === 0 ? 'This client has no campaigns yet.' : 'This client needs initial strategy setup (pillars & research insights).'}</div>
+              <div class="text-sm font-semibold text-slate-900 mt-0.5">${campaigns.length === 0 ? 'This client has no campaigns yet.' : 'This client needs initial strategy setup (pillars &amp; research insights).'}</div>
               <p class="text-xs text-slate-600">Create a campaign and log your Strategy-to-Win Bets or Market Insights to unlock the Brainstorm Studio.</p>
             </div>
             <div class="flex items-center gap-2 shrink-0">
@@ -438,7 +491,7 @@ Each object must have:
         <!-- 8-Field Brief Banner -->
         <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Locked 8-Field Client Brief & Guardrails</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Locked 8-Field Client Brief &amp; Guardrails</span>
             <div class="flex items-center gap-3 text-xs">
               <span>Insights: <strong>${insights.length}</strong></span>
               <span>Approved: <strong class="text-emerald-600">${approvedCount}</strong></span>
@@ -447,18 +500,18 @@ Each object must have:
             </div>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
-            <div class="p-2.5 bg-slate-50 rounded-lg"><div class="text-[10px] font-bold text-slate-400 uppercase">Industry / Tone</div><div class="font-semibold text-slate-800 mt-0.5">${esc(client.Industry || '—')} · ${esc(client.Brand_Voice_Tone || '—')}</div></div>
-            <div class="p-2.5 bg-slate-50 rounded-lg"><div class="text-[10px] font-bold text-slate-400 uppercase">Target Audience</div><div class="text-slate-700 mt-0.5">${esc(client.Target_Audience_Brief || '—')}</div></div>
-            <div class="p-2.5 bg-slate-50 rounded-lg"><div class="text-[10px] font-bold text-slate-400 uppercase">Primary Channels</div><div class="font-semibold text-slate-800 mt-0.5">${esc(client.Primary_Channels || '—')}</div></div>
+            <div class="p-2.5 bg-slate-50 rounded-lg"><div class="text-[10px] font-bold text-slate-400 uppercase">Industry / Tone</div><div class="font-semibold text-slate-800 mt-0.5">${esc(client.Industry_Niche || '—')} · ${esc(client.Brand_Tone || '—')}</div></div>
+            <div class="p-2.5 bg-slate-50 rounded-lg"><div class="text-[10px] font-bold text-slate-400 uppercase">Target Audience (ICP)</div><div class="text-slate-700 mt-0.5">${esc(client.Target_Audience_ICP || '—')}</div></div>
+            <div class="p-2.5 bg-slate-50 rounded-lg"><div class="text-[10px] font-bold text-slate-400 uppercase">Core Offer / CTA</div><div class="font-semibold text-slate-800 mt-0.5">${esc(client.Core_Offer_CTA || '—')}</div></div>
             <div class="p-2.5 bg-rose-50 border border-rose-100 rounded-lg"><div class="text-[10px] font-bold text-rose-600 uppercase">Do-Not-Do Guardrails</div><div class="text-rose-900 mt-0.5 font-medium">${esc(client.Do_Not_Do_Rules || 'None specified')}</div></div>
           </div>
         </div>
 
         <!-- Sub-Tab Navigation -->
         <div class="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto">
-          <button data-strat-tab="intel" class="px-3 py-1.5 text-xs font-semibold rounded-lg ${stratSubTab === 'intel' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">A. Intelligence & 6-Stage Trend Funnel</button>
-          <button data-strat-tab="lenses" class="px-3 py-1.5 text-xs font-semibold rounded-lg ${stratSubTab === 'lenses' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">B. Customer Lenses & Synthesis</button>
-          <button data-strat-tab="bets" class="px-3 py-1.5 text-xs font-semibold rounded-lg ${stratSubTab === 'bets' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">C. STP & Strategy-to-Win Bets</button>
+          <button data-strat-tab="intel" class="px-3 py-1.5 text-xs font-semibold rounded-lg ${stratSubTab === 'intel' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">A. Intelligence &amp; 6-Stage Trend Funnel</button>
+          <button data-strat-tab="lenses" class="px-3 py-1.5 text-xs font-semibold rounded-lg ${stratSubTab === 'lenses' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">B. Customer Lenses &amp; Synthesis</button>
+          <button data-strat-tab="bets" class="px-3 py-1.5 text-xs font-semibold rounded-lg ${stratSubTab === 'bets' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">C. STP &amp; Strategy-to-Win Bets</button>
         </div>
 
         <div id="strat-sub-body"></div>
@@ -605,7 +658,7 @@ Each object must have:
       <div class="space-y-6">
         <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm font-bold text-slate-800">STP & Where-to-Play Positioning (${stp.length})</h3>
+            <h3 class="text-sm font-bold text-slate-800">STP &amp; Where-to-Play Positioning (${stp.length})</h3>
             <button data-add-mod="STP_Where_To_Play" class="text-xs font-semibold text-indigo-600 hover:underline">+ Add STP</button>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -648,6 +701,7 @@ Each object must have:
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-approve-insight');
         await apiPost('updateInsight', { insightId: id, fields: { Status: 'Go_Approved' } });
+        toast(`Approved insight ${id}`, 'success');
       });
     });
 
@@ -656,6 +710,7 @@ Each object must have:
         const id = btn.getAttribute('data-archive-insight');
         if (!confirm(`Archive insight ${id}?`)) return;
         await apiPost('updateInsight', { insightId: id, fields: { Status: 'Archived' } });
+        toast(`Archived insight ${id}`, 'info');
       });
     });
   }
@@ -672,18 +727,18 @@ Each object must have:
 
     const campId = state.prefs.selectedCampaignId;
     const campaigns = getCampaignsForClient(client.Client_ID);
-    const activeCamp = campId !== 'ALL' ? getCampaignById(campId) : campaigns[0];
+    const activeCamp = (campId && campId !== 'ALL') ? getCampaignById(campId) : campaigns[0];
 
     const pillars = state.data.config.pillars.filter(p =>
       p.Client_ID === client.Client_ID &&
-      p.Status !== 'Archived' &&
-      (campId === 'ALL' || p.Campaign_ID === campId)
+      p.Pillar_Status !== 'Archived' &&
+      (!campId || campId === 'ALL' || p.Campaign_ID === campId)
     );
 
     const insights = state.data.insights.filter(i =>
       i.Client_ID === client.Client_ID &&
       (i.Status === 'Go_Approved' || i.Status === 'Active') &&
-      (campId === 'ALL' || !i.Campaign_ID || i.Campaign_ID === campId)
+      (!campId || campId === 'ALL' || !i.Campaign_ID || i.Campaign_ID === campId)
     );
 
     const railGroups = [
@@ -697,7 +752,7 @@ Each object must have:
     const clientAssets = state.data.content.filter(a =>
       a.Client_ID === client.Client_ID &&
       a.Current_Stage !== '99_Killed' &&
-      (campId === 'ALL' || a.Campaign_ID === campId)
+      (!campId || campId === 'ALL' || a.Campaign_ID === campId)
     );
 
     const scriptAssets = clientAssets.filter(a =>
@@ -718,7 +773,7 @@ Each object must have:
           <div class="border-b border-slate-100 pb-3">
             <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-600">Live Strategy Quick Look</div>
             <h3 class="text-sm font-bold text-slate-900 mt-0.5">${esc(client.Client_Name)}</h3>
-            <p class="text-[11px] text-slate-500 mt-0.5">${activeCamp ? `${esc(activeCamp.Campaign_Name)} — ${esc(activeCamp.Big_Idea_Summary || 'No Big Idea yet')}` : 'All Active Campaigns'}</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">${activeCamp ? `${esc(activeCamp.Campaign_Name)} — ${esc(activeCamp.Campaign_Big_Idea || 'No Big Idea yet')}` : 'All Active Campaigns'}</p>
             <div class="mt-2 p-2 bg-rose-50 border border-rose-100 rounded text-[11px] text-rose-800">
               <strong>Guardrail:</strong> ${esc(client.Do_Not_Do_Rules || 'None')}
             </div>
@@ -745,8 +800,8 @@ Each object must have:
         <div class="flex-1 min-w-0 space-y-5 w-full">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 class="text-xl font-bold text-slate-900">3. Brainstorm & Script Studio</h2>
-              <p class="text-xs text-slate-500">Architect Content Pillars, draft 3-Second Hooks & Scripts, and capture Spontaneous Notes.</p>
+              <h2 class="text-xl font-bold text-slate-900">3. Brainstorm &amp; Script Studio</h2>
+              <p class="text-xs text-slate-500">Architect Content Pillars, draft 3-Second Hooks &amp; Scripts, and capture Spontaneous Notes.</p>
             </div>
             <div class="flex items-center gap-2">
               <button id="btn-add-pillar" class="px-3 py-2 text-xs font-semibold bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50">+ Add Pillar</button>
@@ -764,15 +819,16 @@ Each object must have:
               ${pillars.length ? pillars.map(p => {
                 const isSelected = studioPillarFilter === p.Pillar_ID;
                 const count = clientAssets.filter(a => a.Pillar_ID === p.Pillar_ID && a.Current_Stage !== '00_Spontaneous_Note').length;
+                const mixPct = Math.round(Number(p['Target_Mix_%'] || 0) * 100);
                 return `
                   <div class="p-3 rounded-xl border ${isSelected ? 'border-indigo-500 bg-indigo-50/50' : 'border-slate-200 bg-slate-50/60'} flex flex-col justify-between gap-2">
                     <div>
                       <div class="flex items-center justify-between gap-1">
                         <span class="font-mono text-[10px] font-bold text-indigo-700">${esc(p.Pillar_ID)}</span>
-                        <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-slate-200">${esc(p.Funnel_Role || '70_Core_Value')} · ${esc(p['Target_Mix_%'] || 0)}%</span>
+                        <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-slate-200">${esc(p.Funnel_Role || 'Reach (TOFU)')} · ${mixPct}%</span>
                       </div>
                       <div class="font-bold text-sm text-slate-900 mt-1">${esc(p.Pillar_Name)}</div>
-                      <div class="text-[11px] text-slate-500 mt-0.5">${esc(p.Pillar_Description || '')}</div>
+                      ${p.Backed_By_Bet_ID ? `<div class="text-[10px] font-semibold text-indigo-700 mt-1">Bet: ${esc(p.Backed_By_Bet_ID)}</div>` : ''}
                     </div>
                     <div class="flex items-center justify-between pt-2 border-t border-slate-200/70 text-[11px]">
                       <button data-filter-pillar="${esc(p.Pillar_ID)}" class="font-semibold text-indigo-600 hover:underline">Filter (${count} assets)</button>
@@ -787,7 +843,7 @@ Each object must have:
           <!-- MODULE B: Video Script & Content Workbench -->
           <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <h3 class="text-sm font-bold text-slate-800">Module B: Video Script & Hook Workbench</h3>
+              <h3 class="text-sm font-bold text-slate-800">Module B: Video Script &amp; Hook Workbench</h3>
               <div class="flex items-center gap-2">
                 <select id="studio-asset-select" class="px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white max-w-xs">
                   ${scriptAssets.length ? scriptAssets.map(a => `<option value="${esc(a.Asset_ID)}" ${a.Asset_ID === studioSelectedAssetId ? 'selected' : ''}>${esc(a.Asset_ID)} — ${esc(a.Working_Title)}</option>`).join('') : '<option value="">No scripts in filter</option>'}
@@ -815,12 +871,12 @@ Each object must have:
                     <textarea name="Script_Outline" rows="4" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg" placeholder="Beat-by-beat narrative...">${esc(selectedAsset.Script_Outline || '')}</textarea>
                   </div>
                   <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Shot List & Visuals</label>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Shot List &amp; Visuals</label>
                     <textarea name="Shot_List_Visuals" rows="4" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg" placeholder="Camera angles, B-roll, text overlays...">${esc(selectedAsset.Shot_List_Visuals || '')}</textarea>
                   </div>
                 </div>
                 <div>
-                  <label class="block text-xs font-semibold text-slate-600 mb-1">Caption & CTA Copy</label>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Caption &amp; CTA Copy</label>
                   <textarea name="Caption_Copy" rows="2" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg" placeholder="Social caption, hashtags, CTA...">${esc(selectedAsset.Caption_Copy || '')}</textarea>
                 </div>
                 <div class="flex justify-end">
@@ -892,13 +948,21 @@ Each object must have:
           Campaign_ID: selectedAsset.Campaign_ID,
           Pillar_ID: selectedAsset.Pillar_ID,
           Parent_Asset_ID: selectedAsset.Asset_ID,
+          Relation_Type: 'Platform Cutdown',
+          Portfolio_Tier: selectedAsset.Portfolio_Tier || 'Proven (70%)',
+          Primary_Funnel_Stage: selectedAsset.Primary_Funnel_Stage || '2. Engagement',
           Working_Title: `[Cutdown] ${selectedAsset.Working_Title}`,
           Channel: selectedAsset.Channel || 'TikTok',
-          Format: selectedAsset.Format || 'Short Video (9:16)',
+          Format: selectedAsset.Format || 'Talking Head',
           Current_Stage: '02_Scripting',
-          Hook_3Sec: selectedAsset.Hook_3Sec || ''
+          Hook_3Sec: selectedAsset.Hook_3Sec || '',
+          Input_Dependency: 'Ready',
+          Strategist_ID: state.prefs.selectedMemberId || selectedAsset.Strategist_ID || '',
+          Revision_Count: 0,
+          Internal_QA_Pass: false
         }
       });
+      toast(`Created cutdown from ${selectedAsset.Asset_ID}`, 'success');
     });
 
     document.getElementById('studio-script-form')?.addEventListener('submit', async (e) => {
@@ -914,6 +978,7 @@ Each object must have:
           Caption_Copy: fd.get('Caption_Copy') || ''
         }
       });
+      toast(`Saved script draft for ${selectedAsset.Asset_ID}`, 'success');
     });
 
     document.getElementById('spontaneous-note-form')?.addEventListener('submit', async (e) => {
@@ -924,15 +989,24 @@ Each object must have:
           Client_ID: client.Client_ID,
           Campaign_ID: activeCamp?.Campaign_ID || '',
           Working_Title: fd.get('Working_Title'),
-          Current_Stage: '00_Spontaneous_Note'
+          Current_Stage: '00_Spontaneous_Note',
+          Relation_Type: 'Standalone (1:1)',
+          Portfolio_Tier: 'Test (20%)',
+          Primary_Funnel_Stage: '2. Engagement',
+          Input_Dependency: 'Ready',
+          Strategist_ID: state.prefs.selectedMemberId || '',
+          Revision_Count: 0,
+          Internal_QA_Pass: false
         }
       });
+      toast('Saved spontaneous note', 'success');
     });
 
     root.querySelectorAll('[data-convert-note]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-convert-note');
         await apiPost('updateAsset', { assetId: id, fields: { Current_Stage: '02_Scripting' } });
+        toast(`Converted ${id} → 02_Scripting`, 'success');
       });
     });
 
@@ -950,16 +1024,26 @@ Each object must have:
             Used_For: 'Hook',
             Headline_Signal: note.Working_Title,
             Core_Observation_Truth: note.Hook_3Sec || note.Script_Outline || `Captured from Brainstorm Studio (${note.Asset_ID})`,
+            Confidence: 'Medium (1 Source)',
+            Shelf_Life: 'Evergreen',
+            Date_Logged: new Date().toISOString().slice(0, 10),
+            Refresh_Due_Date: computeRefreshDueDate('Evergreen'),
             Status: 'Active'
           }
         });
+        toast(`Sent ${id} → Raw Insight in DB_INSIGHTS`, 'success');
       });
     });
   }
 
   function openNewScriptModal(clientId, defaultCampId, pillars) {
     const campaigns = getCampaignsForClient(clientId);
-    const channels = state.data.config.enums?.Channels || ['TikTok', 'IG Reels', 'YouTube Shorts', 'YouTube Long'];
+    const enums = state.data.config.enums || {};
+    const channels = enums.Channels || ['TikTok', 'Instagram Reels', 'YouTube Shorts', 'YouTube Long'];
+    const formats = enums.Content_Formats || ['Talking Head', 'B-Roll Voiceover', 'Skit / Story', 'Carousel', 'UGC / Testimonial'];
+    const funnelStages = enums.Funnel_Stages_3x2 || ['1. Reach', '2. Engagement', '3. Conversion'];
+    const tiers = enums.Portfolio_Tiers || ['Proven (70%)', 'Test (20%)', 'Trend (10%)'];
+
     const bodyHtml = `
       <form id="new-script-form" class="space-y-3">
         <div>
@@ -987,6 +1071,26 @@ Each object must have:
             </select>
           </div>
         </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Format</label>
+            <select name="Format" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${formats.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Funnel Stage (3×2)</label>
+            <select name="Primary_Funnel_Stage" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${funnelStages.map(st => `<option value="${esc(st)}">${esc(st)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Portfolio Tier</label>
+            <select name="Portfolio_Tier" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${tiers.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">3-Second Hook</label>
           <input type="text" name="Hook_3Sec" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg" placeholder="Opening hook...">
@@ -1007,13 +1111,21 @@ Each object must have:
           Client_ID: clientId,
           Campaign_ID: fd.get('Campaign_ID') || '',
           Pillar_ID: fd.get('Pillar_ID') || '',
+          Relation_Type: 'Standalone (1:1)',
+          Portfolio_Tier: fd.get('Portfolio_Tier') || 'Proven (70%)',
+          Primary_Funnel_Stage: fd.get('Primary_Funnel_Stage') || '1. Reach',
           Channel: fd.get('Channel') || 'TikTok',
-          Format: 'Short Video (9:16)',
+          Format: fd.get('Format') || 'Talking Head',
           Working_Title: fd.get('Working_Title'),
           Hook_3Sec: fd.get('Hook_3Sec') || '',
-          Current_Stage: '02_Scripting'
+          Input_Dependency: 'Ready',
+          Strategist_ID: state.prefs.selectedMemberId || '',
+          Current_Stage: '02_Scripting',
+          Revision_Count: 0,
+          Internal_QA_Pass: false
         }
       });
+      toast('Created new video script', 'success');
       closeModal();
     });
   }
