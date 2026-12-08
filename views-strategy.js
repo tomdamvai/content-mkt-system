@@ -1,609 +1,1023 @@
-/* ============================================================================
- * Agency Content & Video Production OS (v2.0) — View 2 (Strategy Lab) &
- * View 3 (Brainstorm & Script Studio)
- * ============================================================================ */
-
+/**
+ * Agency Content & Video Production OS v2.5 — Strategy & Brainstorm Studio
+ * Tab 2: Strategy & Research (strategy)
+ * Tab 3: Brainstorm Studio (studio)
+ */
 (function () {
-  let stratSubTab = 'mkt';
+  const {
+    state, esc, fmtNum, toast, apiPost, openModal, closeModal,
+    openAssetDrawer, getClientById, getCampaignsForClient, getCampaignById,
+    onClientChange, registerView
+  } = window.App;
+
+  let stratSubTab = 'intel'; // 'intel' | 'lenses' | 'bets'
   let studioPillarFilter = 'ALL';
+  let studioSelectedAssetId = null;
 
-  function renderStrategyView(root) {
-    const App = window.App;
-    const cid = App.state.prefs.selectedClientId;
-    const cmpId = App.state.prefs.selectedCampaignId;
-    const client = App.getClientById(cid) || {};
-    const insights = (App.state.data.insights || []).filter(i => i.Client_ID === cid && i.Status !== 'Archived');
-    const pillars = (App.state.data.config.pillars || []).filter(p => p.Client_ID === cid && p.Campaign_ID === cmpId && p.Pillar_Status === 'Active');
+  onClientChange(() => {
+    studioPillarFilter = 'ALL';
+    studioSelectedAssetId = null;
+  });
 
-    const mktItems = insights.filter(i => /^(Mkt_|Viral_Video_Audit|Social_Listening)/.test(i.Framework_Module));
-    const custItems = insights.filter(i => /^(Cust_|Framework_)/.test(i.Framework_Module));
-    const trendItems = insights.filter(i => i.Framework_Module === 'Trend_Funnel');
-    const stpBets = insights.filter(i => i.Framework_Module === 'STP_Where_To_Play' || i.Insight_Tier === 'Strategy_To_Win_Bet');
-    const goBets = insights.filter(i => i.Insight_Tier === 'Strategy_To_Win_Bet' && i.Status === 'Go_Approved');
+  const AI_PROMPT_1 = `You are a Senior Brand Strategist. Based on the client's 8-field Brief, Product/Service, Target Audience, and Do_Not_Do_Rules, generate a JSON array of 6-8 insights for DB_INSIGHTS.
+Each object must have:
+{
+  "Framework_Module": "Mkt_Market" | "Mkt_Competitive" | "Mkt_Product" | "Social_Listening" | "Cust_Demographic" | "Framework_TTM" | "Trend_Funnel" | "STP_Where_To_Play" | "Strategy_To_Win_Bet",
+  "Insight_Tier": "Validated_Finding" | "Strategy_To_Win_Bet" | "Raw_Capture",
+  "Used_For": "Hook" | "Format" | "Angle" | "Positioning",
+  "Headline_Signal": "Short punchy title",
+  "Core_Observation_Truth": "2-3 sentences of concrete evidence or observation",
+  "Actionable_Angle_HowToWin": "Specific creative angle, hook, or strategic bet",
+  "Confidence": "High (2+ Sources)" | "Medium" | "Low"
+}`;
 
-    const pillarMixSum = Math.round(pillars.reduce((s, p) => s + Number(p['Target_Mix_%'] || 0), 0) * 100);
-    const goVerdict = (client['Brief_Complete?'] && goBets.length >= 1 && pillarMixSum === 100)
-      ? 'APPROVED — Unlock Brainstorm Studio'
-      : goBets.length >= 1 ? 'REVISE (Check Brief or 100% Pillar Mix)' : 'NO-GO (Add Go_Approved WIN Bet)';
+  // ---------------------------------------------------------------------------
+  // HELPER: Open Insight Create/Edit Modal
+  // ---------------------------------------------------------------------------
+  function openInsightModal(existing = null, defaultModule = 'Mkt_Market', defaultTier = 'Validated_Finding') {
+    const clientId = state.prefs.selectedClientId;
+    const campaigns = getCampaignsForClient(clientId);
+    const campId = state.prefs.selectedCampaignId !== 'ALL'
+      ? state.prefs.selectedCampaignId
+      : (campaigns[0]?.Campaign_ID || '');
+    const isEdit = !!existing;
+
+    const modules = [
+      'Mkt_Market', 'Mkt_Competitive', 'Mkt_Product', 'Mkt_Customer', 'Social_Listening', 'Viral_Video_Audit',
+      'Cust_Demographic', 'Cust_Psychographic', 'Cust_Behavioral', 'Cust_Journey', 'Cust_Feedback', 'Cust_Purchase',
+      'Framework_Empathy_Map', 'Framework_VPC', 'Framework_JTBD', 'Framework_TTM',
+      'Trend_Funnel', 'STP_Where_To_Play', 'Strategy_To_Win_Bet', 'Post_Campaign_Learning', 'Raw_Capture'
+    ];
+    const tiers = ['Raw_Capture', 'Validated_Finding', 'Strategy_To_Win_Bet'];
+    const statuses = ['Active', 'Go_Approved', 'Parked', 'Archived'];
+
+    const bodyHtml = `
+      <form id="insight-form" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Client</label>
+            <input type="text" disabled value="${esc(clientId)}" class="w-full px-3 py-2 text-xs bg-slate-100 border border-slate-200 rounded-lg font-mono">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Campaign</label>
+            <select name="Campaign_ID" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${campaigns.map(c => `<option value="${esc(c.Campaign_ID)}" ${(existing?.Campaign_ID || campId) === c.Campaign_ID ? 'selected' : ''}>${esc(c.Campaign_ID)} — ${esc(c.Campaign_Name)}</option>`).join('')}
+              <option value="" ${!campId && !existing?.Campaign_ID ? 'selected' : ''}>(General Client Insight)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Framework Module *</label>
+            <select name="Framework_Module" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${modules.map(m => `<option value="${esc(m)}" ${(existing?.Framework_Module || defaultModule) === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Insight Tier</label>
+            <select name="Insight_Tier" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${tiers.map(t => `<option value="${esc(t)}" ${(existing?.Insight_Tier || defaultTier) === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Used For</label>
+            <input type="text" name="Used_For" value="${esc(existing?.Used_For || 'Hook')}" placeholder="Hook / Format / Angle / Positioning" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Headline Signal *</label>
+          <input type="text" name="Headline_Signal" required value="${esc(existing?.Headline_Signal || '')}" placeholder="Punchy headline for this insight or Strategy-to-Win Bet" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg">
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Core Observation / Truth</label>
+          <textarea name="Core_Observation_Truth" rows="3" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg" placeholder="Supporting data, quotes, or research findings...">${esc(existing?.Core_Observation_Truth || '')}</textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Actionable Angle / How To Win</label>
+          <textarea name="Actionable_Angle_HowToWin" rows="2" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg" placeholder="How this translates into a video hook, pillar, or winning bet...">${esc(existing?.Actionable_Angle_HowToWin || '')}</textarea>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Evidence Refs</label>
+            <input type="text" name="Evidence_Refs" value="${esc(existing?.Evidence_Refs || '')}" placeholder="Reddit / TikTok / URL..." class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Confidence</label>
+            <input type="text" name="Confidence" value="${esc(existing?.Confidence || 'High (2+ Sources)')}" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Status</label>
+            <select name="Status" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${statuses.map(s => `<option value="${esc(s)}" ${(existing?.Status || 'Active') === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+          <button type="button" id="modal-cancel-btn" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700">${isEdit ? 'Save Changes' : 'Create Insight'}</button>
+        </div>
+      </form>
+    `;
+
+    openModal(isEdit ? `Edit Insight ${existing.Insight_ID}` : 'New Strategy / Research Insight', bodyHtml);
+    document.getElementById('modal-cancel-btn')?.addEventListener('click', closeModal);
+    document.getElementById('insight-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const fields = {
+        Client_ID: clientId,
+        Campaign_ID: fd.get('Campaign_ID') || '',
+        Framework_Module: fd.get('Framework_Module'),
+        Insight_Tier: fd.get('Insight_Tier'),
+        Used_For: fd.get('Used_For') || 'Hook',
+        Headline_Signal: fd.get('Headline_Signal'),
+        Core_Observation_Truth: fd.get('Core_Observation_Truth') || '',
+        Actionable_Angle_HowToWin: fd.get('Actionable_Angle_HowToWin') || '',
+        Evidence_Refs: fd.get('Evidence_Refs') || '',
+        Confidence: fd.get('Confidence') || 'Medium',
+        Status: fd.get('Status') || 'Active'
+      };
+      if (isEdit) {
+        await apiPost('updateInsight', { insightId: existing.Insight_ID, fields });
+      } else {
+        await apiPost('createInsight', { fields });
+      }
+      closeModal();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // HELPER: AI Batch Importer Modal
+  // ---------------------------------------------------------------------------
+  function openAiBatchModal() {
+    const clientId = state.prefs.selectedClientId;
+    const campaigns = getCampaignsForClient(clientId);
+    const campId = state.prefs.selectedCampaignId !== 'ALL'
+      ? state.prefs.selectedCampaignId
+      : (campaigns[0]?.Campaign_ID || '');
+
+    const bodyHtml = `
+      <div class="space-y-4">
+        <div class="p-3 bg-indigo-50 border border-indigo-200 rounded-lg flex items-center justify-between gap-3">
+          <div class="text-xs text-indigo-900">
+            <strong>Step 1:</strong> Copy AI Prompt 1, paste into Claude/Gemini with your client brief, and paste the JSON array below.
+          </div>
+          <button type="button" id="btn-copy-ai-prompt-1" class="px-3 py-1.5 text-xs font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 shrink-0">Copy AI Prompt 1</button>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Target Campaign</label>
+          <select id="batch-camp-id" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+            ${campaigns.map(c => `<option value="${esc(c.Campaign_ID)}" ${c.Campaign_ID === campId ? 'selected' : ''}>${esc(c.Campaign_ID)} — ${esc(c.Campaign_Name)}</option>`).join('')}
+            <option value="">(General Client)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Paste JSON Array</label>
+          <textarea id="batch-json-input" rows="7" class="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg" placeholder='[{"Framework_Module":"Mkt_Market","Insight_Tier":"Validated_Finding","Headline_Signal":"...","Core_Observation_Truth":"...","Actionable_Angle_HowToWin":"..."}]'></textarea>
+        </div>
+
+        <div id="batch-preview-box" class="hidden p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700"></div>
+
+        <div class="flex items-center justify-between pt-2 border-t border-slate-200">
+          <button type="button" id="btn-preview-batch" class="px-3 py-2 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200">Validate & Preview JSON</button>
+          <div class="flex items-center gap-2">
+            <button type="button" id="batch-cancel-btn" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg">Cancel</button>
+            <button type="button" id="btn-submit-batch" class="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700">Import to DB_INSIGHTS</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    openModal('AI Batch Insight Importer', bodyHtml);
+    document.getElementById('batch-cancel-btn')?.addEventListener('click', closeModal);
+    document.getElementById('btn-copy-ai-prompt-1')?.addEventListener('click', () => {
+      navigator.clipboard?.writeText(AI_PROMPT_1);
+      toast('Copied AI Prompt 1 to clipboard', 'success');
+    });
+
+    const parseRecords = () => {
+      const raw = document.getElementById('batch-json-input')?.value.trim() || '';
+      const cleaned = raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```$/i, '').trim();
+      const arr = JSON.parse(cleaned);
+      if (!Array.isArray(arr) || !arr.length) throw new Error('Expected a non-empty JSON array.');
+      const targetCamp = document.getElementById('batch-camp-id')?.value || '';
+      return arr.map(r => ({
+        Client_ID: clientId,
+        Campaign_ID: r.Campaign_ID || targetCamp,
+        Framework_Module: r.Framework_Module || 'Mkt_Market',
+        Insight_Tier: r.Insight_Tier || 'Validated_Finding',
+        Used_For: r.Used_For || 'Hook',
+        Headline_Signal: r.Headline_Signal || 'Untitled Insight',
+        Core_Observation_Truth: r.Core_Observation_Truth || '',
+        Actionable_Angle_HowToWin: r.Actionable_Angle_HowToWin || '',
+        Confidence: r.Confidence || 'Medium',
+        Status: 'Active'
+      }));
+    };
+
+    document.getElementById('btn-preview-batch')?.addEventListener('click', () => {
+      const box = document.getElementById('batch-preview-box');
+      if (!box) return;
+      try {
+        const recs = parseRecords();
+        box.classList.remove('hidden');
+        box.innerHTML = `<div class="font-semibold text-emerald-700 mb-1">Valid JSON: ${recs.length} insight(s) ready to import</div>` +
+          recs.slice(0, 4).map(r => `<div class="truncate">• [${esc(r.Framework_Module)}] ${esc(r.Headline_Signal)}</div>`).join('');
+      } catch (err) {
+        box.classList.remove('hidden');
+        box.innerHTML = `<div class="font-semibold text-rose-600">Parse error: ${esc(err.message)}</div>`;
+      }
+    });
+
+    document.getElementById('btn-submit-batch')?.addEventListener('click', async () => {
+      try {
+        const records = parseRecords();
+        await apiPost('batchImportInsights', { records });
+        closeModal();
+      } catch (err) {
+        toast('Invalid JSON: ' + err.message, 'error');
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // HELPER: Pillar Create / Edit Modal
+  // ---------------------------------------------------------------------------
+  function openPillarModal(existing = null) {
+    const clientId = state.prefs.selectedClientId;
+    const campaigns = getCampaignsForClient(clientId);
+    const campId = state.prefs.selectedCampaignId !== 'ALL'
+      ? state.prefs.selectedCampaignId
+      : (campaigns[0]?.Campaign_ID || '');
+    const bets = state.data.insights.filter(i =>
+      i.Client_ID === clientId &&
+      (i.Insight_Tier === 'Strategy_To_Win_Bet' || i.Framework_Module === 'Strategy_To_Win_Bet') &&
+      i.Status !== 'Archived'
+    );
+    const isEdit = !!existing;
+    const roles = ['70_Core_Value', '20_Growth_Trend', '10_Experimental'];
+
+    const bodyHtml = `
+      <form id="pillar-form" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Campaign *</label>
+            <select name="Campaign_ID" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${campaigns.map(c => `<option value="${esc(c.Campaign_ID)}" ${(existing?.Campaign_ID || campId) === c.Campaign_ID ? 'selected' : ''}>${esc(c.Campaign_ID)} — ${esc(c.Campaign_Name)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Funnel Role (70/20/10)</label>
+            <select name="Funnel_Role" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${roles.map(r => `<option value="${esc(r)}" ${(existing?.Funnel_Role || '70_Core_Value') === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Pillar Name *</label>
+          <input type="text" name="Pillar_Name" required value="${esc(existing?.Pillar_Name || '')}" placeholder="e.g. Ingredient Myth-Busting" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg">
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Target Mix %</label>
+            <input type="number" name="Target_Mix_%" min="0" max="100" value="${esc(existing?.['Target_Mix_%'] ?? 40)}" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Backed By Strategy Bet</label>
+            <select name="Backed_By_Bet_ID" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              <option value="">— Optional —</option>
+              ${bets.map(b => `<option value="${esc(b.Insight_ID)}" ${existing?.Backed_By_Bet_ID === b.Insight_ID ? 'selected' : ''}>${esc(b.Insight_ID)} — ${esc(b.Headline_Signal)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Pillar Description / Guardrails</label>
+          <textarea name="Pillar_Description" rows="2" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg" placeholder="What belongs in this pillar...">${esc(existing?.Pillar_Description || '')}</textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+          <button type="button" id="pillar-cancel-btn" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700">${isEdit ? 'Save Pillar' : 'Create Pillar'}</button>
+        </div>
+      </form>
+    `;
+
+    openModal(isEdit ? `Edit Pillar ${existing.Pillar_ID}` : 'Add Content Pillar', bodyHtml);
+    document.getElementById('pillar-cancel-btn')?.addEventListener('click', closeModal);
+    document.getElementById('pillar-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const fields = {
+        Client_ID: clientId,
+        Campaign_ID: fd.get('Campaign_ID') || '',
+        Pillar_Name: fd.get('Pillar_Name'),
+        Funnel_Role: fd.get('Funnel_Role'),
+        'Target_Mix_%': Number(fd.get('Target_Mix_%')) || 0,
+        Backed_By_Bet_ID: fd.get('Backed_By_Bet_ID') || '',
+        Pillar_Description: fd.get('Pillar_Description') || '',
+        Status: existing?.Status || 'Active'
+      };
+      await apiPost('updateCampaignPillar', {
+        entityType: 'pillar',
+        id: existing?.Pillar_ID || null,
+        fields
+      });
+      closeModal();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // RENDER INSIGHT CARD
+  // ---------------------------------------------------------------------------
+  function renderInsightCard(ins) {
+    const isApproved = ins.Status === 'Go_Approved';
+    const isStale = !!ins['Stale_Alert?'] || ins.Status === 'Expired';
+    const statusBadge = isApproved
+      ? '<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-700">Go_Approved</span>'
+      : ins.Status === 'Parked'
+        ? '<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-700">Parked</span>'
+        : '<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-100 text-slate-600">' + esc(ins.Status || 'Active') + '</span>';
+
+    return `
+      <div class="bg-white border ${isStale ? 'border-amber-300' : 'border-slate-200'} rounded-xl p-4 shadow-sm hover:shadow transition flex flex-col justify-between gap-3">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="font-mono text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">${esc(ins.Insight_ID)}</span>
+              ${ins.Framework_Module ? `<span class="text-[10px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">${esc(ins.Framework_Module)}</span>` : ''}
+              ${ins.Used_For ? `<span class="text-[10px] font-semibold text-sky-700 bg-sky-50 px-2 py-0.5 rounded">${esc(ins.Used_For)}</span>` : ''}
+            </div>
+            <div class="flex items-center gap-1.5">
+              ${isStale ? '<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-300">STALE</span>' : ''}
+              ${statusBadge}
+            </div>
+          </div>
+          <h4 class="text-sm font-bold text-slate-900 mb-1">${esc(ins.Headline_Signal)}</h4>
+          ${ins.Core_Observation_Truth ? `<p class="text-xs text-slate-600 leading-relaxed mb-2">${esc(ins.Core_Observation_Truth)}</p>` : ''}
+          ${ins.Actionable_Angle_HowToWin ? `
+            <div class="p-2.5 bg-indigo-50/60 border border-indigo-100 rounded-lg text-xs text-indigo-950">
+              <span class="font-semibold text-indigo-700">Angle / Bet:</span> ${esc(ins.Actionable_Angle_HowToWin)}
+            </div>
+          ` : ''}
+        </div>
+        <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px]">
+          <span class="text-slate-400">Conf: <strong class="text-slate-700">${esc(ins.Confidence || '-')}</strong> · Used: <strong>${esc(ins.Times_Used || 0)}</strong></span>
+          <div class="flex items-center gap-1.5">
+            <button data-edit-insight="${esc(ins.Insight_ID)}" class="px-2 py-1 font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded">Edit</button>
+            ${!isApproved ? `<button data-approve-insight="${esc(ins.Insight_ID)}" class="px-2 py-1 font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded">Approve</button>` : ''}
+            <button data-archive-insight="${esc(ins.Insight_ID)}" class="px-2 py-1 font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded">Archive</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // ---------------------------------------------------------------------------
+  // TAB 2: STRATEGY & RESEARCH (strategy)
+  // ---------------------------------------------------------------------------
+  function renderStrategy(root) {
+    const client = getClientById(state.prefs.selectedClientId);
+    if (!client) {
+      root.innerHTML = `<div class="p-8 text-center text-slate-500">Select or create a client in <strong>0. Start Here & Setup</strong> first.</div>`;
+      return;
+    }
+
+    const campaigns = getCampaignsForClient(client.Client_ID);
+    const pillars = state.data.config.pillars.filter(p => p.Client_ID === client.Client_ID && p.Status !== 'Archived');
+    const campId = state.prefs.selectedCampaignId;
+    const insights = state.data.insights.filter(i =>
+      i.Client_ID === client.Client_ID &&
+      i.Status !== 'Archived' &&
+      (campId === 'ALL' || !i.Campaign_ID || i.Campaign_ID === campId)
+    );
+
+    const isColdStart = campaigns.length === 0 || insights.length <= 1 || pillars.length === 0;
+    const betsCount = insights.filter(i => i.Insight_Tier === 'Strategy_To_Win_Bet' || i.Framework_Module === 'Strategy_To_Win_Bet').length;
+    const approvedCount = insights.filter(i => i.Status === 'Go_Approved').length;
+    const staleCount = insights.filter(i => i['Stale_Alert?'] || i.Status === 'Expired').length;
 
     root.innerHTML = `
       <div class="space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h1 class="text-xl font-extrabold text-slate-900">Strategy Lab — Research &amp; Strategy-to-Win Engine</h1>
-            <p class="text-xs text-slate-500">Situational intelligence, 6 customer lenses + 4 synthesis frameworks, Trend Funnel &amp; Go/No-Go Gate</p>
+            <h2 class="text-xl font-bold text-slate-900">2. Strategy & Research Lab</h2>
+            <p class="text-xs text-slate-500">4-Quadrant Intelligence, 6 Customer Lenses, 6-Stage Trend Funnel & Strategy-to-Win Bets for <strong>${esc(client.Client_Name)}</strong>.</p>
           </div>
-          <div class="flex items-center gap-2">
-            <button id="btn-open-ai-import" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">AI Batch Importer (TSV/JSON)</button>
-            <button id="btn-add-insight" class="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold">+ Add Insight / WIN Bet</button>
-          </div>
-        </div>
-
-        <!-- Stage Readiness Stepper -->
-        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
-          <div class="bg-white rounded-xl border border-slate-200 p-3">
-            <div class="text-[11px] font-semibold text-slate-500">1. Mkt Intel + AI Crawls</div>
-            <div class="text-lg font-extrabold text-slate-900">${mktItems.length}</div>
-          </div>
-          <div class="bg-white rounded-xl border border-slate-200 p-3">
-            <div class="text-[11px] font-semibold text-slate-500">2. Customer Lenses &amp; Frameworks</div>
-            <div class="text-lg font-extrabold text-slate-900">${custItems.length}</div>
-          </div>
-          <div class="bg-white rounded-xl border border-slate-200 p-3">
-            <div class="text-[11px] font-semibold text-slate-500">3. 6-Stage Trend Funnel</div>
-            <div class="text-lg font-extrabold text-slate-900">${trendItems.length}</div>
-          </div>
-          <div class="bg-white rounded-xl border border-slate-200 p-3">
-            <div class="text-[11px] font-semibold text-slate-500">4. Go-Approved WIN Bets</div>
-            <div class="text-lg font-extrabold text-blue-700">${goBets.length}</div>
-          </div>
-          <div class="rounded-xl border p-3 ${goVerdict.startsWith('APPROVED') ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'}">
-            <div class="text-[11px] font-bold uppercase">5. Go / No-Go Gate</div>
-            <div class="text-xs font-extrabold mt-1">${App.esc(goVerdict)}</div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="btn-edit-client-brief" class="px-3 py-2 text-xs font-semibold bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50">Edit Client Brief</button>
+            <button id="btn-open-ai-batch" class="px-3 py-2 text-xs font-semibold bg-amber-50 border border-amber-200 text-amber-800 rounded-lg hover:bg-amber-100">AI Batch Import</button>
+            <button id="btn-new-insight" class="px-3 py-2 text-xs font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">+ Add Insight / Bet</button>
           </div>
         </div>
 
-        <!-- Locked 8-Field Client Brief & Do Not Do Banner -->
-        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-2 text-xs">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-slate-800 uppercase tracking-wider text-[11px]">Locked 8-Field Client Brief — ${App.esc(client.Client_Name || cid)}</span>
-            <span class="px-2 py-0.5 rounded font-bold text-[10px] ${client['Brief_Complete?'] ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${client['Brief_Complete?'] ? 'LOCKED & READY' : 'INCOMPLETE BRIEF'}</span>
+        ${isColdStart ? `
+          <div class="p-4 bg-gradient-to-r from-indigo-50 to-sky-50 border border-indigo-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-indigo-700">Cold-Start Onboarding</div>
+              <div class="text-sm font-semibold text-slate-900 mt-0.5">${campaigns.length === 0 ? 'This client has no campaigns yet.' : 'This client needs initial strategy setup (pillars & research insights).'}</div>
+              <p class="text-xs text-slate-600">Create a campaign and log your Strategy-to-Win Bets or Market Insights to unlock the Brainstorm Studio.</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="btn-cold-start-campaign" class="px-3 py-2 text-xs font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">+ Create First Campaign</button>
+              <button id="btn-cold-start-insight" class="px-3 py-2 text-xs font-semibold bg-white border border-indigo-300 text-indigo-700 rounded-lg hover:bg-indigo-50">+ Add Insight</button>
+            </div>
           </div>
-          <div class="grid grid-cols-1 md:grid-cols-4 gap-3 pt-1">
-            <div><span class="font-semibold text-slate-500">Niche:</span> <span class="text-slate-900">${App.esc(client.Industry_Niche)}</span></div>
-            <div><span class="font-semibold text-slate-500">ICP:</span> <span class="text-slate-900">${App.esc(client.Target_Audience_ICP)}</span></div>
-            <div><span class="font-semibold text-slate-500">Core Offer:</span> <span class="text-slate-900">${App.esc(client.Core_Offer_CTA)}</span></div>
-            <div><span class="font-semibold text-slate-500">Brand Tone:</span> <span class="text-slate-900">${App.esc(client.Brand_Tone)}</span></div>
+        ` : ''}
+
+        <!-- 8-Field Brief Banner -->
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Locked 8-Field Client Brief & Guardrails</span>
+            <div class="flex items-center gap-3 text-xs">
+              <span>Insights: <strong>${insights.length}</strong></span>
+              <span>Approved: <strong class="text-emerald-600">${approvedCount}</strong></span>
+              <span>WIN Bets: <strong class="text-indigo-600">${betsCount}</strong></span>
+              ${staleCount > 0 ? `<span class="text-amber-600 font-semibold">${staleCount} Stale</span>` : ''}
+            </div>
           </div>
-          <div class="bg-rose-50 border border-rose-200 text-rose-900 rounded-lg px-3 py-2 font-semibold">
-            DO NOT DO / GUARDRAILS: ${App.esc(client.Do_Not_Do_Rules || 'None specified')}
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+            <div class="p-2.5 bg-slate-50 rounded-lg"><div class="text-[10px] font-bold text-slate-400 uppercase">Industry / Tone</div><div class="font-semibold text-slate-800 mt-0.5">${esc(client.Industry || '—')} · ${esc(client.Brand_Voice_Tone || '—')}</div></div>
+            <div class="p-2.5 bg-slate-50 rounded-lg"><div class="text-[10px] font-bold text-slate-400 uppercase">Target Audience</div><div class="text-slate-700 mt-0.5">${esc(client.Target_Audience_Brief || '—')}</div></div>
+            <div class="p-2.5 bg-slate-50 rounded-lg"><div class="text-[10px] font-bold text-slate-400 uppercase">Primary Channels</div><div class="font-semibold text-slate-800 mt-0.5">${esc(client.Primary_Channels || '—')}</div></div>
+            <div class="p-2.5 bg-rose-50 border border-rose-100 rounded-lg"><div class="text-[10px] font-bold text-rose-600 uppercase">Do-Not-Do Guardrails</div><div class="text-rose-900 mt-0.5 font-medium">${esc(client.Do_Not_Do_Rules || 'None specified')}</div></div>
           </div>
         </div>
 
-        <!-- Sub-Tab Switcher -->
-        <div class="inline-flex flex-wrap rounded-lg border border-slate-300 bg-white p-1 gap-1">
-          <button data-strat-tab="mkt" class="px-3 py-1.5 rounded-md text-xs font-semibold ${stratSubTab === 'mkt' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}">1. Marketing Intel &amp; AI Crawls</button>
-          <button data-strat-tab="cust" class="px-3 py-1.5 rounded-md text-xs font-semibold ${stratSubTab === 'cust' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}">2. Customer Lenses &amp; Frameworks</button>
-          <button data-strat-tab="trend" class="px-3 py-1.5 rounded-md text-xs font-semibold ${stratSubTab === 'trend' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}">3. 6-Stage Trend Funnel</button>
-          <button data-strat-tab="stp" class="px-3 py-1.5 rounded-md text-xs font-semibold ${stratSubTab === 'stp' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}">4. STP, WIN Bets &amp; Go/No-Go</button>
+        <!-- Sub-Tab Navigation -->
+        <div class="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto">
+          <button data-strat-tab="intel" class="px-3 py-1.5 text-xs font-semibold rounded-lg ${stratSubTab === 'intel' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">A. Intelligence & 6-Stage Trend Funnel</button>
+          <button data-strat-tab="lenses" class="px-3 py-1.5 text-xs font-semibold rounded-lg ${stratSubTab === 'lenses' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">B. Customer Lenses & Synthesis</button>
+          <button data-strat-tab="bets" class="px-3 py-1.5 text-xs font-semibold rounded-lg ${stratSubTab === 'bets' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">C. STP & Strategy-to-Win Bets</button>
         </div>
 
         <div id="strat-sub-body"></div>
       </div>
     `;
 
-    root.querySelectorAll('[data-strat-tab]').forEach(btn => {
-      btn.onclick = () => {
-        stratSubTab = btn.dataset.stratTab;
-        renderStrategyView(root);
-      };
-    });
-    document.getElementById('btn-open-ai-import').onclick = openAiBatchImportModal;
-    document.getElementById('btn-add-insight').onclick = openAddInsightModal;
+    document.getElementById('btn-edit-client-brief')?.addEventListener('click', () => window.App.openClientModal(client));
+    document.getElementById('btn-open-ai-batch')?.addEventListener('click', openAiBatchModal);
+    document.getElementById('btn-new-insight')?.addEventListener('click', () => openInsightModal(null));
+    document.getElementById('btn-cold-start-campaign')?.addEventListener('click', () => window.App.openCampaignModal(null));
+    document.getElementById('btn-cold-start-insight')?.addEventListener('click', () => openInsightModal(null));
 
-    const body = document.getElementById('strat-sub-body');
-    if (stratSubTab === 'mkt') {
-      const modules = ['Mkt_Product', 'Mkt_Customer', 'Mkt_Competitive', 'Mkt_Market', 'Viral_Video_Audit', 'Social_Listening'];
-      body.innerHTML = `
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          ${modules.map(mod => {
-            const list = mktItems.filter(i => i.Framework_Module === mod);
-            return renderInsightModuleCard(mod, list);
-          }).join('')}
-        </div>
-      `;
-    } else if (stratSubTab === 'cust') {
-      const lenses = ['Cust_Demographic', 'Cust_Psychographic', 'Cust_Behavioral', 'Cust_Feedback', 'Cust_Journey', 'Cust_Purchase'];
-      const frameworks = ['Framework_Empathy_Map', 'Framework_VPC', 'Framework_JTBD', 'Framework_TTM'];
-      body.innerHTML = `
-        <div class="space-y-5">
-          <div>
-            <h3 class="text-xs font-bold uppercase text-slate-600 mb-2">6 Customer Insight Lenses</h3>
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              ${lenses.map(mod => renderInsightModuleCard(mod, custItems.filter(i => i.Framework_Module === mod))).join('')}
-            </div>
-          </div>
-          <div>
-            <h3 class="text-xs font-bold uppercase text-slate-600 mb-2">4 Synthesis Frameworks (Empathy Map, VPC, JTBD, Truth–Tension–Motivation)</h3>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              ${frameworks.map(mod => renderInsightModuleCard(mod, custItems.filter(i => i.Framework_Module === mod))).join('')}
-            </div>
-          </div>
-        </div>
-      `;
-    } else if (stratSubTab === 'trend') {
-      body.innerHTML = `
-        <div class="space-y-4">
-          <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-900 font-semibold">
-            6-Stage Trend Funnel: Trend Identity → Trend Drivers → Trend Consumers → Aspirational Touchpoints → Trend Location → Trend Opportunities
-          </div>
-          ${renderInsightModuleCard('Trend_Funnel', trendItems)}
-        </div>
-      `;
-    } else {
-      const gates = [
-        { name: 'Gate 1: 8-Field Brief & Do_Not_Do_Rules locked', ok: Boolean(client['Brief_Complete?']), ev: client['Brief_Complete?'] ? 'Complete' : 'Missing' },
-        { name: 'Gate 2: Marketing Intel / AI Crawls logged', ok: mktItems.length >= 1, ev: `${mktItems.length} record(s)` },
-        { name: 'Gate 3: Customer Lenses / Frameworks logged', ok: custItems.length >= 1, ev: `${custItems.length} record(s)` },
-        { name: 'Gate 4: >= 1 Go_Approved Strategy-to-Win Bet', ok: goBets.length >= 1, ev: `${goBets.length} WIN bet(s)` },
-        { name: 'Gate 5: Active Content Pillars sum to 100%', ok: pillarMixSum === 100, ev: `${pillarMixSum}%` }
-      ];
-      body.innerHTML = `
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div class="lg:col-span-2 space-y-4">
-            ${renderInsightModuleCard('STP_Where_To_Play & Strategy_To_Win_Bet', stpBets)}
-          </div>
-          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3 h-fit">
-            <h3 class="text-sm font-bold text-slate-900">5-Gate Go / No-Go Verification</h3>
-            <div class="space-y-2 text-xs">
-              ${gates.map(g => `
-                <div class="flex items-center justify-between p-2 rounded-lg border ${g.ok ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'}">
-                  <span class="font-medium text-slate-800">${App.esc(g.name)}</span>
-                  <span class="font-bold ${g.ok ? 'text-emerald-700' : 'text-amber-800'}">${g.ok ? 'PASS' : 'PENDING'} (${App.esc(g.ev)})</span>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        </div>
-      `;
+    root.querySelectorAll('[data-strat-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        stratSubTab = btn.getAttribute('data-strat-tab');
+        renderStrategy(root);
+      });
+    });
+
+    const subBody = document.getElementById('strat-sub-body');
+    if (subBody) {
+      if (stratSubTab === 'intel') renderIntelAndTrends(subBody, insights);
+      else if (stratSubTab === 'lenses') renderCustomerLenses(subBody, insights);
+      else renderStrategyBets(subBody, insights);
     }
+
+    bindInsightCardActions(root, insights);
   }
 
-  function renderInsightModuleCard(title, list) {
-    const App = window.App;
-    return `
-      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-        <div class="px-4 py-2.5 bg-slate-800 text-white flex items-center justify-between">
-          <span class="text-xs font-bold">${App.esc(title)}</span>
-          <span class="px-2 py-0.5 rounded-full bg-slate-700 text-[10px] font-bold">${list.length}</span>
+  function renderIntelAndTrends(container, insights) {
+    const quadrants = [
+      { mods: ['Mkt_Market'], label: '1. Market Intelligence' },
+      { mods: ['Mkt_Competitive'], label: '2. Competitor Intelligence' },
+      { mods: ['Mkt_Product'], label: '3. Product Truth' },
+      { mods: ['Social_Listening', 'Viral_Video_Audit', 'Mkt_Customer'], label: '4. Social Listening & Viral Hooks' }
+    ];
+
+    const trendStages = [
+      { stage: '1. Trend Identity', key: 'Trend_1_Identity', desc: 'Named cultural or platform shift' },
+      { stage: '2. Trend Drivers', key: 'Trend_2_Drivers', desc: 'Why it is happening now' },
+      { stage: '3. Trend Audience', key: 'Trend_3_Audience', desc: 'Who adopts it first' },
+      { stage: '4. Trend Behavior', key: 'Trend_4_Behavior', desc: 'Visible consumer/creator habits' },
+      { stage: '5. Trend Impact', key: 'Trend_5_Impact', desc: 'Category & brand implications' },
+      { stage: '6. Trend Opportunities', key: 'Trend_6_Opportunities', desc: 'Actionable video formats & hooks' }
+    ];
+
+    const trendItems = insights.filter(i => i.Framework_Module === 'Trend_Funnel' || (i.Framework_Module || '').startsWith('Trend_'));
+
+    container.innerHTML = `
+      <div class="space-y-6">
+        <div>
+          <h3 class="text-sm font-bold text-slate-800 mb-3">4-Quadrant Marketing Intelligence</h3>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${quadrants.map(q => {
+              const items = insights.filter(i => q.mods.includes(i.Framework_Module));
+              return `
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                  <div class="flex items-center justify-between">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">${esc(q.label)} (${items.length})</h4>
+                    <button data-add-mod="${esc(q.mods[0])}" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">+ Add</button>
+                  </div>
+                  ${items.length ? items.map(renderInsightCard).join('') : `<div class="text-xs text-slate-400 italic py-4 text-center">No entries yet</div>`}
+                </div>
+              `;
+            }).join('')}
+          </div>
         </div>
-        <div class="p-3 space-y-2.5 flex-1">
-          ${list.length ? list.map(i => `
-            <div class="p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs space-y-1">
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${String(i.Insight_ID).startsWith('WIN-') ? 'bg-blue-600 text-white' : 'bg-slate-700 text-white'}">${App.esc(i.Insight_ID)}</span>
-                <span class="text-[10px] font-semibold text-slate-500">${App.esc(i.Used_For)} · ${App.esc(i.Status)}</span>
-              </div>
-              <div class="font-bold text-slate-900">${App.esc(i.Headline_Signal)}</div>
-              <div class="text-slate-600">${App.esc(i.Core_Observation_Truth)}</div>
-              ${i.Actionable_Angle_HowToWin ? `<div class="text-teal-800 font-medium"><strong>How to Win:</strong> ${App.esc(i.Actionable_Angle_HowToWin)}</div>` : ''}
+
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-800">6-Stage Trend Funnel</h3>
+              <p class="text-xs text-slate-500">Progress cultural signals from raw identity to concrete content opportunities.</p>
             </div>
-          `).join('') : '<div class="text-xs text-slate-400 py-4 text-center">No entries yet</div>'}
+            <button data-add-mod="Trend_Funnel" class="px-3 py-1.5 text-xs font-semibold bg-indigo-50 text-indigo-700 rounded-lg hover:bg-indigo-100">+ Add Trend Signal</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            ${trendStages.map((ts, idx) => {
+              const matched = trendItems.filter(i =>
+                i.Framework_Module === ts.key ||
+                (i.Headline_Signal || '').includes(ts.stage) ||
+                (idx === 0 && i.Framework_Module === 'Trend_Funnel' && !(i.Headline_Signal || '').match(/^[2-6]\.\s/))
+              );
+              return `
+                <div data-trend-stage="${esc(ts.key)}" class="border border-slate-200 rounded-xl p-3 bg-slate-50/70 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-indigo-800">${esc(ts.stage)}</span>
+                    <button data-add-mod="Trend_Funnel" class="text-[11px] font-semibold text-indigo-600 hover:underline">+ Add</button>
+                  </div>
+                  <div class="text-[11px] text-slate-500">${esc(ts.desc)}</div>
+                  <div class="space-y-2 pt-1">
+                    ${matched.length ? matched.map(renderInsightCard).join('') : `<div class="text-[11px] text-slate-400 italic">No ${esc(ts.key)} cards</div>`}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
         </div>
       </div>
     `;
   }
 
-  function openAiBatchImportModal() {
-    const App = window.App;
-    App.openModal(`
-      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
-        <h3 class="text-sm font-bold">AI Batch Importer (Prompt 1 TSV or JSON → DB_INSIGHTS)</h3>
-        <button onclick="window.App.closeModal()" class="text-slate-400 hover:text-white">✕</button>
-      </div>
-      <div class="p-5 space-y-3 text-xs">
-        <p class="text-slate-600">Paste tab-separated (TSV) rows from AI Prompt 1 (<code>Client_ID ... Status</code>) or a JSON array of insight objects.</p>
-        <textarea id="ai-import-text" rows="8" placeholder="Paste TSV or JSON rows here..." class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-[11px]"></textarea>
-        <div class="flex justify-end gap-2">
-          <button onclick="window.App.closeModal()" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold">Cancel</button>
-          <button id="btn-run-ai-import" class="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700">Import to DB_INSIGHTS</button>
-        </div>
-      </div>
-    `);
+  function renderCustomerLenses(container, insights) {
+    const lenses = insights.filter(i => (i.Framework_Module || '').startsWith('Cust_'));
+    const synth = insights.filter(i => ['Framework_Empathy_Map', 'Framework_VPC', 'Framework_JTBD', 'Framework_TTM'].includes(i.Framework_Module));
+    const raw = insights.filter(i => i.Insight_Tier === 'Raw_Capture' || i.Framework_Module === 'Raw_Capture');
 
-    document.getElementById('btn-run-ai-import').onclick = async () => {
-      const raw = document.getElementById('ai-import-text').value.trim();
-      if (!raw) return App.toast('Paste TSV or JSON rows first', 'error');
-      let rows = [];
-      try {
-        if (raw.startsWith('[')) {
-          rows = JSON.parse(raw);
-        } else {
-          const cols = ['Client_ID', 'Campaign_ID', 'Pillar_ID', 'Framework_Module', 'Insight_Tier', 'Used_For', 'Headline_Signal', 'Core_Observation_Truth', 'Actionable_Angle_HowToWin', 'Evidence_Refs', 'Confidence', 'Shelf_Life', 'Date_Logged', 'Refresh_Due_Date', 'Status'];
-          const lines = raw.split(/\r?\n/).filter(l => l.trim() && !l.startsWith('Client_ID\t'));
-          rows = lines.map(line => {
-            const parts = line.split('\t');
-            const obj = {};
-            cols.forEach((c, idx) => { obj[c] = parts[idx] !== undefined ? parts[idx].trim() : ''; });
-            if (!obj.Client_ID) obj.Client_ID = App.state.prefs.selectedClientId;
-            return obj;
-          });
-        }
-        if (!rows.length) throw new Error('No valid rows parsed');
-        await App.apiPost('batchImportInsights', { rows });
-        App.toast(`Imported ${rows.length} insight(s)`, 'success');
-        App.closeModal();
-      } catch (err) {
-        App.toast('Parse error: ' + err.message, 'error');
-      }
-    };
+    container.innerHTML = `
+      <div class="space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-800">6 Customer Lenses (${lenses.length})</h3>
+              <button data-add-mod="Cust_Psychographic" class="text-xs font-semibold text-indigo-600 hover:underline">+ Add Lens</button>
+            </div>
+            ${lenses.length ? lenses.map(renderInsightCard).join('') : `<div class="text-xs text-slate-400 italic py-4 text-center">No Customer Lens insights yet.</div>`}
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-800">4 Synthesis Frameworks (Empathy / VPC / JTBD / TTM) (${synth.length})</h3>
+              <button data-add-mod="Framework_TTM" class="text-xs font-semibold text-indigo-600 hover:underline">+ Add Synthesis</button>
+            </div>
+            ${synth.length ? synth.map(renderInsightCard).join('') : `<div class="text-xs text-slate-400 italic py-4 text-center">No Synthesis cards yet.</div>`}
+          </div>
+        </div>
+
+        ${raw.length ? `
+          <div class="bg-amber-50/50 border border-amber-200 rounded-xl p-4 space-y-3">
+            <h3 class="text-sm font-bold text-amber-900">Raw Captures from Brainstorm Studio (${raw.length})</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${raw.map(renderInsightCard).join('')}
+            </div>
+          </div>
+        ` : ''}
+      </div>
+    `;
   }
 
-  function openAddInsightModal() {
-    const App = window.App;
-    const enums = App.state.data.config.enums || {};
-    const pillars = (App.state.data.config.pillars || []).filter(p => p.Client_ID === App.state.prefs.selectedClientId);
-    App.openModal(`
-      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
-        <h3 class="text-sm font-bold">+ Add Insight or Strategy-to-Win Bet</h3>
-        <button onclick="window.App.closeModal()" class="text-slate-400 hover:text-white">✕</button>
-      </div>
-      <form id="add-insight-form" class="p-5 space-y-3 text-xs overflow-y-auto">
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block font-semibold mb-1">Framework Module</label>
-            <select name="Framework_Module" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
-              ${(enums.Framework_Modules || []).map(m => `<option value="${App.esc(m)}">${App.esc(m)}</option>`).join('')}
-            </select>
-          </div>
-          <div>
-            <label class="block font-semibold mb-1">Insight Tier</label>
-            <select name="Insight_Tier" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
-              ${(enums.Insight_Tiers || []).map(t => `<option value="${App.esc(t)}">${App.esc(t)}</option>`).join('')}
-            </select>
-          </div>
-          <div>
-            <label class="block font-semibold mb-1">Pillar</label>
-            <select name="Pillar_ID" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
-              <option value="">Cross-Pillar</option>
-              ${pillars.map(p => `<option value="${App.esc(p.Pillar_ID)}">${App.esc(p.Pillar_ID)} — ${App.esc(p.Pillar_Name)}</option>`).join('')}
-            </select>
-          </div>
-          <div>
-            <label class="block font-semibold mb-1">Used For</label>
-            <select name="Used_For" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
-              ${(enums.Used_For_Tags || []).map(u => `<option value="${App.esc(u)}">${App.esc(u)}</option>`).join('')}
-            </select>
-          </div>
-        </div>
-        <div>
-          <label class="block font-semibold mb-1">Headline Signal</label>
-          <input name="Headline_Signal" required class="w-full px-2.5 py-1.5 rounded border border-slate-300" />
-        </div>
-        <div>
-          <label class="block font-semibold mb-1">Core Observation / Truth</label>
-          <textarea name="Core_Observation_Truth" rows="2" class="w-full px-2.5 py-1.5 rounded border border-slate-300"></textarea>
-        </div>
-        <div>
-          <label class="block font-semibold mb-1">Actionable Angle / How to Win</label>
-          <textarea name="Actionable_Angle_HowToWin" rows="2" class="w-full px-2.5 py-1.5 rounded border border-slate-300"></textarea>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block font-semibold mb-1">Status</label>
-            <select name="Status" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
-              <option value="Go_Approved">Go_Approved</option>
-              <option value="Active">Active</option>
-            </select>
-          </div>
-          <div>
-            <label class="block font-semibold mb-1">Evidence Refs</label>
-            <input name="Evidence_Refs" class="w-full px-2.5 py-1.5 rounded border border-slate-300" />
-          </div>
-        </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="window.App.closeModal()" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold">Cancel</button>
-          <button type="submit" class="px-4 py-2 rounded-lg bg-teal-600 text-white font-semibold">Save Insight</button>
-        </div>
-      </form>
-    `);
+  function renderStrategyBets(container, insights) {
+    const stp = insights.filter(i => i.Framework_Module === 'STP_Where_To_Play');
+    const bets = insights.filter(i => i.Insight_Tier === 'Strategy_To_Win_Bet' || i.Framework_Module === 'Strategy_To_Win_Bet');
 
-    document.getElementById('add-insight-form').onsubmit = async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const fields = Object.fromEntries(fd.entries());
-      fields.Client_ID = App.state.prefs.selectedClientId;
-      fields.Campaign_ID = App.state.prefs.selectedCampaignId;
-      fields.Confidence = 'High (2+ Sources)';
-      fields.Shelf_Life = 'Evergreen';
-      fields.Date_Logged = new Date().toISOString().slice(0, 10);
-      await App.apiPost('createInsight', { fields });
-      App.toast('Saved new insight to DB_INSIGHTS', 'success');
-      App.closeModal();
-    };
+    container.innerHTML = `
+      <div class="space-y-6">
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-800">STP & Where-to-Play Positioning (${stp.length})</h3>
+            <button data-add-mod="STP_Where_To_Play" class="text-xs font-semibold text-indigo-600 hover:underline">+ Add STP</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            ${stp.length ? stp.map(renderInsightCard).join('') : `<div class="text-xs text-slate-400 italic py-4">No STP positioning cards yet.</div>`}
+          </div>
+        </div>
+
+        <div class="bg-indigo-50/40 border border-indigo-200 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-indigo-950">Strategy-to-Win Bets (${bets.length})</h3>
+              <p class="text-xs text-indigo-700">Approved bets appear directly in the Brainstorm Studio Left Rail and back Content Pillars.</p>
+            </div>
+            <button data-add-mod="Strategy_To_Win_Bet" data-add-tier="Strategy_To_Win_Bet" class="px-3 py-1.5 text-xs font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">+ Add WIN Bet</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            ${bets.length ? bets.map(renderInsightCard).join('') : `<div class="text-xs text-slate-400 italic py-4">No Strategy-to-Win Bets yet.</div>`}
+          </div>
+        </div>
+      </div>
+    `;
   }
 
-  // ==========================================================================
-  // VIEW 3: BRAINSTORM & SCRIPT STUDIO (Sticky Left AI Rail + 3 Modules)
-  // ==========================================================================
-  function renderStudioView(root) {
-    const App = window.App;
-    const cid = App.state.prefs.selectedClientId;
-    const cmpId = App.state.prefs.selectedCampaignId;
-    const client = App.getClientById(cid) || {};
-    const campaign = App.getCampaignById(cmpId) || {};
-    const pillars = (App.state.data.config.pillars || []).filter(p => p.Client_ID === cid && p.Campaign_ID === cmpId && p.Pillar_Status === 'Active');
-    const pillarMixSum = Math.round(pillars.reduce((s, p) => s + Number(p['Target_Mix_%'] || 0), 0) * 100);
+  function bindInsightCardActions(root, insights) {
+    root.querySelectorAll('[data-add-mod]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        openInsightModal(null, btn.getAttribute('data-add-mod'), btn.getAttribute('data-add-tier') || 'Validated_Finding');
+      });
+    });
 
-    const insights = (App.state.data.insights || []).filter(i => i.Client_ID === cid && i.Status !== 'Archived');
-    const winBets = insights.filter(i => i.Insight_Tier === 'Strategy_To_Win_Bet' && i.Status === 'Go_Approved');
-    const quickLook = insights.filter(i => (i.Insight_Tier === 'Validated_Finding' || i.Framework_Module === 'Post_Campaign_Learning') && (studioPillarFilter === 'ALL' || !i.Pillar_ID || i.Pillar_ID === studioPillarFilter));
-    const ttmSparks = insights.filter(i => i.Framework_Module === 'Framework_TTM');
+    root.querySelectorAll('[data-edit-insight]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-edit-insight');
+        const ins = insights.find(i => i.Insight_ID === id);
+        if (ins) openInsightModal(ins);
+      });
+    });
 
-    const provenWinners = (App.state.data.analytics || []).filter(m => m.Client_ID === cid && m.Action_Decision === 'Scale (Replicate)');
+    root.querySelectorAll('[data-approve-insight]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-approve-insight');
+        await apiPost('updateInsight', { insightId: id, fields: { Status: 'Go_Approved' } });
+      });
+    });
 
-    const allCampAssets = (App.state.data.content || []).filter(a => a.Client_ID === cid && (!cmpId || a.Campaign_ID === cmpId) && a.Current_Stage !== '99_Killed');
-    const scripts = allCampAssets.filter(a => a.Current_Stage !== '00_Spontaneous_Note' && (studioPillarFilter === 'ALL' || a.Pillar_ID === studioPillarFilter));
-    const notes = allCampAssets.filter(a => a.Current_Stage === '00_Spontaneous_Note');
+    root.querySelectorAll('[data-archive-insight]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-archive-insight');
+        if (!confirm(`Archive insight ${id}?`)) return;
+        await apiPost('updateInsight', { insightId: id, fields: { Status: 'Archived' } });
+      });
+    });
+  }
 
-    const totalNonNote = scripts.length || 1;
-    const pctProven = Math.round((scripts.filter(a => a.Portfolio_Tier === 'Proven (70%)').length / totalNonNote) * 100);
-    const pctTest = Math.round((scripts.filter(a => a.Portfolio_Tier === 'Test (20%)').length / totalNonNote) * 100);
-    const pctTrend = Math.round((scripts.filter(a => a.Portfolio_Tier === 'Trend (10%)').length / totalNonNote) * 100);
+  // ---------------------------------------------------------------------------
+  // TAB 3: BRAINSTORM STUDIO (studio)
+  // ---------------------------------------------------------------------------
+  function renderStudio(root) {
+    const client = getClientById(state.prefs.selectedClientId);
+    if (!client) {
+      root.innerHTML = `<div class="p-8 text-center text-slate-500">Select or create a client first.</div>`;
+      return;
+    }
+
+    const campId = state.prefs.selectedCampaignId;
+    const campaigns = getCampaignsForClient(client.Client_ID);
+    const activeCamp = campId !== 'ALL' ? getCampaignById(campId) : campaigns[0];
+
+    const pillars = state.data.config.pillars.filter(p =>
+      p.Client_ID === client.Client_ID &&
+      p.Status !== 'Archived' &&
+      (campId === 'ALL' || p.Campaign_ID === campId)
+    );
+
+    const insights = state.data.insights.filter(i =>
+      i.Client_ID === client.Client_ID &&
+      (i.Status === 'Go_Approved' || i.Status === 'Active') &&
+      (campId === 'ALL' || !i.Campaign_ID || i.Campaign_ID === campId)
+    );
+
+    const railGroups = [
+      { title: 'Strategy-to-Win Bets', items: insights.filter(i => i.Insight_Tier === 'Strategy_To_Win_Bet' || i.Framework_Module === 'Strategy_To_Win_Bet') },
+      { title: 'Market & Trend Sparks', items: insights.filter(i => ['Mkt_Market', 'Trend_Funnel', 'Social_Listening', 'Viral_Video_Audit'].includes(i.Framework_Module)) },
+      { title: 'Customer & TTM Insights', items: insights.filter(i => (i.Framework_Module || '').startsWith('Cust_') || (i.Framework_Module || '').startsWith('Framework_')) },
+      { title: 'Product & Competitive Edge', items: insights.filter(i => ['Mkt_Product', 'Mkt_Competitive'].includes(i.Framework_Module)) },
+      { title: 'Proven Winners (Feedback Loop)', items: insights.filter(i => i.Framework_Module === 'Post_Campaign_Learning') }
+    ];
+
+    const clientAssets = state.data.content.filter(a =>
+      a.Client_ID === client.Client_ID &&
+      a.Current_Stage !== '99_Killed' &&
+      (campId === 'ALL' || a.Campaign_ID === campId)
+    );
+
+    const scriptAssets = clientAssets.filter(a =>
+      a.Current_Stage !== '00_Spontaneous_Note' &&
+      (studioPillarFilter === 'ALL' || a.Pillar_ID === studioPillarFilter)
+    );
+    const noteAssets = clientAssets.filter(a => a.Current_Stage === '00_Spontaneous_Note');
+
+    if (!studioSelectedAssetId || !scriptAssets.some(a => a.Asset_ID === studioSelectedAssetId)) {
+      studioSelectedAssetId = scriptAssets[0]?.Asset_ID || null;
+    }
+    const selectedAsset = scriptAssets.find(a => a.Asset_ID === studioSelectedAssetId) || null;
 
     root.innerHTML = `
-      <div class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 class="text-xl font-extrabold text-slate-900">Brainstorm &amp; Script Studio</h1>
-            <p class="text-xs text-slate-500">Live AI Quick Look &amp; Strategy Triggers beside Big Idea, Pillars &amp; Beat-by-Beat Video Scripts</p>
+      <div class="flex flex-col lg:flex-row gap-5 items-start">
+        <!-- FROZEN LEFT RAIL: Live AI Quick Look & Strategy Triggers -->
+        <aside class="w-full lg:w-[340px] shrink-0 lg:sticky lg:top-16 lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-600">Live Strategy Quick Look</div>
+            <h3 class="text-sm font-bold text-slate-900 mt-0.5">${esc(client.Client_Name)}</h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">${activeCamp ? `${esc(activeCamp.Campaign_Name)} — ${esc(activeCamp.Big_Idea_Summary || 'No Big Idea yet')}` : 'All Active Campaigns'}</p>
+            <div class="mt-2 p-2 bg-rose-50 border border-rose-100 rounded text-[11px] text-rose-800">
+              <strong>Guardrail:</strong> ${esc(client.Do_Not_Do_Rules || 'None')}
+            </div>
           </div>
-          <div class="flex items-center gap-2 text-xs">
-            <span class="font-semibold text-slate-600">Pillar Filter:</span>
-            <select id="studio-pillar-filter" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold">
-              <option value="ALL" ${studioPillarFilter === 'ALL' ? 'selected' : ''}>ALL Pillars</option>
-              ${pillars.map(p => `<option value="${App.esc(p.Pillar_ID)}" ${studioPillarFilter === p.Pillar_ID ? 'selected' : ''}>${App.esc(p.Pillar_ID)} — ${App.esc(p.Pillar_Name)}</option>`).join('')}
-            </select>
+
+          ${railGroups.map(g => `
+            <div class="space-y-1.5">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">${esc(g.title)} (${g.items.length})</div>
+              ${g.items.length ? g.items.slice(0, 5).map(item => `
+                <div class="p-2.5 bg-slate-50 hover:bg-indigo-50/60 border border-slate-200 rounded-lg text-xs transition">
+                  <div class="flex items-center justify-between gap-1 mb-0.5">
+                    <span class="font-mono text-[10px] font-bold text-indigo-700">${esc(item.Insight_ID)}</span>
+                    <span class="text-[10px] text-slate-400">${esc(item.Framework_Module)}</span>
+                  </div>
+                  <div class="font-semibold text-slate-800">${esc(item.Headline_Signal)}</div>
+                  ${item.Actionable_Angle_HowToWin ? `<div class="text-[11px] text-indigo-700 mt-1">${esc(item.Actionable_Angle_HowToWin)}</div>` : ''}
+                </div>
+              `).join('') : `<div class="text-[11px] text-slate-400 italic">No approved items yet</div>`}
+            </div>
+          `).join('')}
+        </aside>
+
+        <!-- RIGHT WORKSPACE: Modules A, B, C -->
+        <div class="flex-1 min-w-0 space-y-5 w-full">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 class="text-xl font-bold text-slate-900">3. Brainstorm & Script Studio</h2>
+              <p class="text-xs text-slate-500">Architect Content Pillars, draft 3-Second Hooks & Scripts, and capture Spontaneous Notes.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-add-pillar" class="px-3 py-2 text-xs font-semibold bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50">+ Add Pillar</button>
+              <button id="btn-new-script" class="px-3 py-2 text-xs font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">+ New Video Script</button>
+            </div>
           </div>
-        </div>
 
-        <div class="flex flex-col lg:flex-row gap-6 items-start">
-          <!-- Sticky Left Rail (340px) -->
-          <aside class="w-full lg:w-[340px] flex-shrink-0 studio-rail space-y-3">
-            <div class="bg-slate-900 text-white rounded-xl p-3.5 flex items-center justify-between">
-              <div>
-                <div class="text-xs font-extrabold uppercase tracking-wider text-teal-400">Live AI Quick Look Rail</div>
-                <div class="text-[11px] text-slate-300">Auto-synced from Strategy Lab &amp; ROI</div>
-              </div>
-              <button id="btn-copy-quicklook" class="px-2.5 py-1 rounded bg-teal-500 text-slate-950 font-bold text-[11px] hover:bg-teal-400">Copy Prompt</button>
+          <!-- MODULE A: Content Pillars Architect -->
+          <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-800">Module A: Core Content Pillars Architect (70 / 20 / 10)</h3>
+              <button data-filter-pillar="ALL" class="text-xs font-semibold ${studioPillarFilter === 'ALL' ? 'text-indigo-700 underline' : 'text-slate-500'}">Show All (${scriptAssets.length})</button>
             </div>
-
-            <div class="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs space-y-1">
-              <div class="font-extrabold text-rose-900 text-[11px] uppercase">Brand USP &amp; Do Not Do Guardrails</div>
-              <div class="text-slate-800"><strong>Offer:</strong> ${App.esc(client.Core_Offer_CTA)}</div>
-              <div class="text-rose-800 font-semibold">${App.esc(client.Do_Not_Do_Rules)}</div>
-            </div>
-
-            <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
-              <div class="text-[11px] font-extrabold uppercase text-blue-700">Strategy-to-Win Bets (${winBets.length})</div>
-              ${winBets.length ? winBets.map(b => `
-                <div class="p-2 rounded-lg bg-blue-50 border border-blue-100 text-xs">
-                  <div class="font-bold text-blue-950">${App.esc(b.Insight_ID)}: ${App.esc(b.Headline_Signal)}</div>
-                  <div class="text-blue-800 text-[11px] mt-0.5">${App.esc(b.Actionable_Angle_HowToWin)}</div>
-                </div>
-              `).join('') : '<div class="text-xs text-slate-400">No Go-Approved bets</div>'}
-            </div>
-
-            <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
-              <div class="text-[11px] font-extrabold uppercase text-slate-700">Validated Insights &amp; TTM (${quickLook.length})</div>
-              ${quickLook.length ? quickLook.map(i => `
-                <div class="p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-                  <div class="font-bold text-slate-900">[${App.esc(i.Insight_ID)}] ${App.esc(i.Headline_Signal)}</div>
-                  <div class="text-slate-600 text-[11px] mt-0.5">${App.esc(i.Actionable_Angle_HowToWin || i.Core_Observation_Truth)}</div>
-                </div>
-              `).join('') : '<div class="text-xs text-slate-400">No validated findings for this filter</div>'}
-              ${ttmSparks.length ? `<div class="text-[10px] text-slate-400 pt-1">TTM Sparks active: ${ttmSparks.map(t => App.esc(t.Insight_ID)).join(', ')}</div>` : ''}
-            </div>
-
-            <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-2">
-              <div class="text-[11px] font-extrabold uppercase text-emerald-900">Proven Winners (Scale from DB_ANALYTICS)</div>
-              ${provenWinners.length ? provenWinners.map(w => {
-                const asset = (App.state.data.content || []).find(a => a.Asset_ID === w.Asset_ID) || {};
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              ${pillars.length ? pillars.map(p => {
+                const isSelected = studioPillarFilter === p.Pillar_ID;
+                const count = clientAssets.filter(a => a.Pillar_ID === p.Pillar_ID && a.Current_Stage !== '00_Spontaneous_Note').length;
                 return `
-                  <div class="p-2 rounded-lg bg-white border border-emerald-200 text-xs">
-                    <div class="flex justify-between font-bold text-emerald-900">
-                      <span>${App.esc(w.Asset_ID)}</span>
-                      <span>Hook: ${App.fmtPct(w['Hook_Rate_%'])}</span>
+                  <div class="p-3 rounded-xl border ${isSelected ? 'border-indigo-500 bg-indigo-50/50' : 'border-slate-200 bg-slate-50/60'} flex flex-col justify-between gap-2">
+                    <div>
+                      <div class="flex items-center justify-between gap-1">
+                        <span class="font-mono text-[10px] font-bold text-indigo-700">${esc(p.Pillar_ID)}</span>
+                        <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-slate-200">${esc(p.Funnel_Role || '70_Core_Value')} · ${esc(p['Target_Mix_%'] || 0)}%</span>
+                      </div>
+                      <div class="font-bold text-sm text-slate-900 mt-1">${esc(p.Pillar_Name)}</div>
+                      <div class="text-[11px] text-slate-500 mt-0.5">${esc(p.Pillar_Description || '')}</div>
                     </div>
-                    <div class="text-[11px] text-slate-700 mt-0.5">${App.esc(asset.Hook_3Sec)}</div>
-                    <div class="text-[11px] text-emerald-700 mt-0.5">${App.esc(w.AI_Optimization_Note)}</div>
+                    <div class="flex items-center justify-between pt-2 border-t border-slate-200/70 text-[11px]">
+                      <button data-filter-pillar="${esc(p.Pillar_ID)}" class="font-semibold text-indigo-600 hover:underline">Filter (${count} assets)</button>
+                      <button data-edit-pillar="${esc(p.Pillar_ID)}" class="font-semibold text-slate-600 hover:text-slate-900">Edit</button>
+                    </div>
                   </div>
                 `;
-              }).join('') : '<div class="text-xs text-emerald-700">No Scale winners yet</div>'}
+              }).join('') : `<div class="col-span-3 text-xs text-slate-400 italic py-3">No pillars defined yet. Click "+ Add Pillar" above.</div>`}
             </div>
-          </aside>
+          </div>
 
-          <!-- Main Right Creative Workspace -->
-          <div class="flex-1 min-w-0 space-y-5">
-            <!-- Module A: Campaign Big Idea & Content Pillars Architect -->
-            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-4">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h2 class="text-sm font-bold text-slate-900">Module A: Campaign Big Idea &amp; Content Pillars Architect</h2>
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${pillarMixSum === 100 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">Mix Sum: ${pillarMixSum}% ${pillarMixSum === 100 ? '(Balanced)' : '(Must = 100%)'}</span>
-              </div>
-              <div class="flex gap-2">
-                <input id="inp-big-idea" value="${App.esc(campaign.Campaign_Big_Idea || '')}" class="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold" placeholder="Campaign Big Idea..." />
-                <button id="btn-save-big-idea" class="px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">Save Big Idea</button>
-              </div>
-              <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs">
-                  <thead class="bg-slate-100 text-slate-600 font-semibold">
-                    <tr><th class="px-3 py-2">Pillar_ID</th><th class="px-3 py-2">Pillar Name</th><th class="px-3 py-2">Funnel Role</th><th class="px-3 py-2">Target Mix %</th><th class="px-3 py-2">WIN Bet</th><th class="px-3 py-2"></th></tr>
-                  </thead>
-                  <tbody class="divide-y divide-slate-100">
-                    ${pillars.map(p => `
-                      <tr>
-                        <td class="px-3 py-2 font-mono font-bold">${App.esc(p.Pillar_ID)}</td>
-                        <td class="px-3 py-2 font-semibold">${App.esc(p.Pillar_Name)}</td>
-                        <td class="px-3 py-2">${App.esc(p.Funnel_Role)}</td>
-                        <td class="px-3 py-2"><input type="number" step="5" min="0" max="100" data-mix-pillar="${App.esc(p.Pillar_ID)}" value="${Math.round(Number(p['Target_Mix_%'] || 0) * 100)}" class="w-16 px-2 py-1 rounded border border-slate-300 font-bold" />%</td>
-                        <td class="px-3 py-2 font-mono text-blue-700">${App.esc(p.Backed_By_Bet_ID)}</td>
-                        <td class="px-3 py-2 text-right"><button data-save-pillar="${App.esc(p.Pillar_ID)}" class="px-2.5 py-1 rounded bg-teal-600 text-white font-semibold text-[11px]">Save</button></td>
-                      </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
+          <!-- MODULE B: Video Script & Content Workbench -->
+          <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-slate-800">Module B: Video Script & Hook Workbench</h3>
+              <div class="flex items-center gap-2">
+                <select id="studio-asset-select" class="px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white max-w-xs">
+                  ${scriptAssets.length ? scriptAssets.map(a => `<option value="${esc(a.Asset_ID)}" ${a.Asset_ID === studioSelectedAssetId ? 'selected' : ''}>${esc(a.Asset_ID)} — ${esc(a.Working_Title)}</option>`).join('') : '<option value="">No scripts in filter</option>'}
+                </select>
+                ${selectedAsset ? `<button id="btn-create-cutdown" class="px-2.5 py-1.5 text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200 rounded-lg hover:bg-sky-100">+ Create Cutdown</button>` : ''}
+                ${selectedAsset ? `<button id="btn-open-studio-drawer" class="px-2.5 py-1.5 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200">Full Drawer</button>` : ''}
               </div>
             </div>
 
-            <!-- Module B: Video Script & Concept Workbench -->
-            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-4">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h2 class="text-sm font-bold text-slate-900">Module B: Video Script &amp; Content Workbench (${scripts.length})</h2>
-                <div class="flex items-center gap-2 text-[11px] font-bold">
-                  <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800">Proven: ${pctProven}% (70%)</span>
-                  <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800">Test: ${pctTest}% (20%)</span>
-                  <span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800">Trend: ${pctTrend}% (10%)</span>
+            ${selectedAsset ? `
+              <form id="studio-script-form" class="space-y-3">
+                <div class="flex items-center gap-2 flex-wrap text-xs">
+                  <span class="font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">${esc(selectedAsset.Asset_ID)}</span>
+                  <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">${esc(selectedAsset.Current_Stage)}</span>
+                  ${selectedAsset.Parent_Asset_ID ? `<span class="px-2 py-0.5 rounded bg-sky-50 text-sky-700 font-semibold">Cutdown of ${esc(selectedAsset.Parent_Asset_ID)}</span>` : ''}
+                  <span class="text-slate-500">Format: <strong>${esc(selectedAsset.Channel || '—')} · ${esc(selectedAsset.Format || '—')}</strong></span>
                 </div>
-              </div>
-              <div class="space-y-3">
-                ${scripts.map(a => `
-                  <div class="border border-slate-200 rounded-xl p-3.5 space-y-2.5 text-xs">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                      <div class="flex items-center gap-2">
-                        <button data-open-script-drawer="${App.esc(a.Asset_ID)}" class="font-mono font-bold px-2 py-0.5 rounded bg-slate-900 text-white hover:bg-teal-600">${App.esc(a.Asset_ID)}</button>
-                        <span class="font-bold text-slate-900">${App.esc(a.Working_Title)}</span>
-                      </div>
-                      <div class="flex items-center gap-1.5">
-                        <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">${App.esc(a.Pillar_ID)} · ${App.esc(a.Channel)}</span>
-                        <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-bold">${App.esc(a.Current_Stage)}</span>
-                      </div>
-                    </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                      <div>
-                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">0–3s Hook</label>
-                        <textarea data-hook="${App.esc(a.Asset_ID)}" rows="2" class="w-full px-2.5 py-1.5 rounded border border-slate-300">${App.esc(a.Hook_3Sec)}</textarea>
-                      </div>
-                      <div>
-                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Body Beats &amp; CTA</label>
-                        <textarea data-outline="${App.esc(a.Asset_ID)}" rows="2" class="w-full px-2.5 py-1.5 rounded border border-slate-300">${App.esc(a.Script_Outline)}</textarea>
-                      </div>
-                    </div>
-                    <div class="flex justify-end gap-2">
-                      <button data-save-script="${App.esc(a.Asset_ID)}" class="px-3 py-1 rounded-lg border border-slate-300 font-semibold hover:bg-slate-50">Save Script</button>
-                      ${a.Current_Stage === '01_Idea_Drafting' || a.Current_Stage === '02_Scripting'
-                        ? `<button data-promote-preprod="${App.esc(a.Asset_ID)}" class="px-3 py-1 rounded-lg bg-teal-600 text-white font-semibold hover:bg-teal-700">Promote → 03_PreProd_Ready</button>`
-                        : ''}
-                    </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">3-Second Hook (Hook_3Sec)</label>
+                  <input type="text" name="Hook_3Sec" value="${esc(selectedAsset.Hook_3Sec || '')}" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-amber-50/40" placeholder="Opening 3-second visual + spoken hook...">
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Script Outline</label>
+                    <textarea name="Script_Outline" rows="4" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg" placeholder="Beat-by-beat narrative...">${esc(selectedAsset.Script_Outline || '')}</textarea>
                   </div>
-                `).join('')}
-              </div>
-            </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Shot List & Visuals</label>
+                    <textarea name="Shot_List_Visuals" rows="4" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg" placeholder="Camera angles, B-roll, text overlays...">${esc(selectedAsset.Shot_List_Visuals || '')}</textarea>
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Caption & CTA Copy</label>
+                  <textarea name="Caption_Copy" rows="2" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg" placeholder="Social caption, hashtags, CTA...">${esc(selectedAsset.Caption_Copy || '')}</textarea>
+                </div>
+                <div class="flex justify-end">
+                  <button type="submit" class="px-4 py-2 text-xs font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">Save Script Draft</button>
+                </div>
+              </form>
+            ` : `<div class="text-xs text-slate-400 italic py-6 text-center">No scripts yet. Click "+ New Video Script" to start drafting.</div>`}
+          </div>
 
-            <!-- Module C: Spontaneous Notes Scratchpad -->
-            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
-              <h2 class="text-sm font-bold text-slate-900">Module C: Spontaneous Notes Scratchpad (00_Spontaneous_Note)</h2>
-              <div class="flex gap-2 text-xs">
-                <input id="inp-new-note-title" placeholder="Quick spark title..." class="flex-1 px-3 py-1.5 rounded-lg border border-slate-300" />
-                <input id="inp-new-note-hook" placeholder="Raw 0-3s hook..." class="flex-1 px-3 py-1.5 rounded-lg border border-slate-300" />
-                <button id="btn-add-spontaneous" class="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold">+ Capture Note</button>
-              </div>
-              <div class="space-y-2">
-                ${notes.length ? notes.map(n => `
-                  <div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div>
-                      <span class="font-mono font-bold text-amber-900">${App.esc(n.Asset_ID)}</span> — <span class="font-bold">${App.esc(n.Working_Title)}</span>
-                      <div class="text-amber-900 text-[11px]">${App.esc(n.Hook_3Sec)}</div>
-                    </div>
-                    <button data-convert-script="${App.esc(n.Asset_ID)}" class="px-2.5 py-1 rounded bg-slate-900 text-white font-semibold text-[11px]">Convert → 02_Scripting</button>
+          <!-- MODULE C: Spontaneous Notes Scratchpad -->
+          <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+            <h3 class="text-sm font-bold text-slate-800">Module C: Spontaneous Notes Scratchpad (${noteAssets.length})</h3>
+            <form id="spontaneous-note-form" class="flex flex-col sm:flex-row gap-2">
+              <input type="text" name="Working_Title" required placeholder="Quick spark, hook idea, or observation..." class="flex-1 px-3 py-2 text-xs border border-slate-200 rounded-lg">
+              <button type="submit" class="px-4 py-2 text-xs font-semibold bg-slate-800 text-white rounded-lg hover:bg-slate-900 shrink-0">+ Save Note</button>
+            </form>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              ${noteAssets.length ? noteAssets.map(n => `
+                <div class="p-3 bg-amber-50/60 border border-amber-200 rounded-lg flex flex-col justify-between gap-2">
+                  <div>
+                    <div class="font-mono text-[10px] font-bold text-amber-800">${esc(n.Asset_ID)}</div>
+                    <div class="text-xs font-semibold text-slate-900 mt-0.5">${esc(n.Working_Title)}</div>
+                    ${n.Hook_3Sec ? `<div class="text-[11px] text-slate-600 mt-0.5">${esc(n.Hook_3Sec)}</div>` : ''}
                   </div>
-                `).join('') : '<div class="text-xs text-slate-400">No spontaneous notes in scratchpad</div>'}
-              </div>
+                  <div class="flex items-center gap-2 pt-1.5 border-t border-amber-200/60 text-[11px]">
+                    <button data-convert-note="${esc(n.Asset_ID)}" class="px-2 py-1 font-semibold bg-indigo-600 text-white rounded hover:bg-indigo-700">Convert → 02_Scripting</button>
+                    <button data-send-to-insight="${esc(n.Asset_ID)}" class="px-2 py-1 font-semibold bg-white border border-amber-300 text-amber-900 rounded hover:bg-amber-100">Send → Raw Insight</button>
+                  </div>
+                </div>
+              `).join('') : `<div class="text-xs text-slate-400 italic">No spontaneous notes yet.</div>`}
             </div>
           </div>
         </div>
       </div>
     `;
 
-    document.getElementById('studio-pillar-filter').onchange = (e) => {
-      studioPillarFilter = e.target.value;
-      renderStudioView(root);
-    };
-    document.getElementById('btn-copy-quicklook').onclick = () => {
-      const prompt = `Synthesize Quick Look for ${client.Client_Name} (${cmpId}):\nWIN Bets: ${winBets.map(b => b.Headline_Signal).join(' | ')}\nInsights: ${quickLook.map(i => i.Headline_Signal).join(' | ')}\nDo Not Do: ${client.Do_Not_Do_Rules}`;
-      navigator.clipboard && navigator.clipboard.writeText(prompt).catch(() => {});
-      App.toast('Copied AI Quick Look Prompt to clipboard', 'success');
-    };
-    document.getElementById('btn-save-big-idea').onclick = async () => {
-      if (!cmpId) return;
-      await App.apiPost('updateCampaignPillar', {
-        entityType: 'campaign',
-        id: cmpId,
-        fields: { Campaign_Big_Idea: document.getElementById('inp-big-idea').value }
+    // Bind Studio events
+    document.getElementById('btn-add-pillar')?.addEventListener('click', () => openPillarModal(null));
+    document.getElementById('btn-new-script')?.addEventListener('click', () => openNewScriptModal(client.Client_ID, activeCamp?.Campaign_ID || '', pillars));
+
+    root.querySelectorAll('[data-filter-pillar]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        studioPillarFilter = btn.getAttribute('data-filter-pillar');
+        renderStudio(root);
       });
-      App.toast('Saved Campaign_Big_Idea', 'success');
-    };
-    root.querySelectorAll('[data-save-pillar]').forEach(btn => {
-      btn.onclick = async () => {
-        const pid = btn.dataset.savePillar;
-        const pctVal = Number(root.querySelector(`[data-mix-pillar="${pid}"]`).value || 0) / 100;
-        await App.apiPost('updateCampaignPillar', { entityType: 'pillar', id: pid, fields: { 'Target_Mix_%': pctVal } });
-        App.toast(`Updated ${pid} Target Mix`, 'success');
-      };
     });
-    root.querySelectorAll('[data-open-script-drawer]').forEach(btn => {
-      btn.onclick = () => App.openAssetDrawer(btn.dataset.openScriptDrawer);
+
+    root.querySelectorAll('[data-edit-pillar]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = pillars.find(x => x.Pillar_ID === btn.getAttribute('data-edit-pillar'));
+        if (p) openPillarModal(p);
+      });
     });
-    root.querySelectorAll('[data-save-script]').forEach(btn => {
-      btn.onclick = async () => {
-        const aid = btn.dataset.saveScript;
-        const hook = root.querySelector(`[data-hook="${aid}"]`).value;
-        const outline = root.querySelector(`[data-outline="${aid}"]`).value;
-        await App.apiPost('updateAsset', { assetId: aid, fields: { Hook_3Sec: hook, Script_Outline: outline } });
-        App.toast(`Saved script for ${aid}`, 'success');
-      };
+
+    document.getElementById('studio-asset-select')?.addEventListener('change', (e) => {
+      studioSelectedAssetId = e.target.value;
+      renderStudio(root);
     });
-    root.querySelectorAll('[data-promote-preprod]').forEach(btn => {
-      btn.onclick = async () => {
-        await App.apiPost('updateAsset', { assetId: btn.dataset.promotePreprod, fields: { Current_Stage: '03_PreProd_Ready' } });
-        App.toast(`Promoted ${btn.dataset.promotePreprod} to 03_PreProd_Ready`, 'success');
-      };
+
+    document.getElementById('btn-open-studio-drawer')?.addEventListener('click', () => {
+      if (selectedAsset) openAssetDrawer(selectedAsset.Asset_ID);
     });
-    document.getElementById('btn-add-spontaneous').onclick = async () => {
-      const t = document.getElementById('inp-new-note-title').value.trim();
-      const h = document.getElementById('inp-new-note-hook').value.trim();
-      if (!t) return App.toast('Enter a note title first', 'error');
-      await App.apiPost('createAsset', {
+
+    document.getElementById('btn-create-cutdown')?.addEventListener('click', async () => {
+      if (!selectedAsset) return;
+      await apiPost('createAsset', {
         fields: {
-          Client_ID: cid,
-          Campaign_ID: cmpId,
-          Pillar_ID: pillars[0] ? pillars[0].Pillar_ID : '',
-          Relation_Type: 'Standalone (1:1)',
-          Portfolio_Tier: 'Trend (10%)',
-          Primary_Funnel_Stage: '2. Engagement',
-          Channel: 'TikTok',
-          Format: 'Talking Head',
-          Working_Title: t,
-          Priority_Tier: 'Evergreen Buffer',
-          Hook_3Sec: h,
-          Script_Outline: h,
-          Input_Dependency: 'Ready',
-          Strategist_ID: App.state.prefs.selectedMemberId,
-          Current_Stage: '00_Spontaneous_Note',
-          Revision_Count: 0,
-          Internal_QA_Pass: false
+          Client_ID: selectedAsset.Client_ID,
+          Campaign_ID: selectedAsset.Campaign_ID,
+          Pillar_ID: selectedAsset.Pillar_ID,
+          Parent_Asset_ID: selectedAsset.Asset_ID,
+          Working_Title: `[Cutdown] ${selectedAsset.Working_Title}`,
+          Channel: selectedAsset.Channel || 'TikTok',
+          Format: selectedAsset.Format || 'Short Video (9:16)',
+          Current_Stage: '02_Scripting',
+          Hook_3Sec: selectedAsset.Hook_3Sec || ''
         }
       });
-      App.toast('Added spontaneous note', 'success');
-    };
-    root.querySelectorAll('[data-convert-script]').forEach(btn => {
-      btn.onclick = async () => {
-        await App.apiPost('updateAsset', { assetId: btn.dataset.convertScript, fields: { Current_Stage: '02_Scripting' } });
-        App.toast(`Converted ${btn.dataset.convertScript} to 02_Scripting`, 'success');
-      };
+    });
+
+    document.getElementById('studio-script-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!selectedAsset) return;
+      const fd = new FormData(e.target);
+      await apiPost('updateAsset', {
+        assetId: selectedAsset.Asset_ID,
+        fields: {
+          Hook_3Sec: fd.get('Hook_3Sec') || '',
+          Script_Outline: fd.get('Script_Outline') || '',
+          Shot_List_Visuals: fd.get('Shot_List_Visuals') || '',
+          Caption_Copy: fd.get('Caption_Copy') || ''
+        }
+      });
+    });
+
+    document.getElementById('spontaneous-note-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      await apiPost('createAsset', {
+        fields: {
+          Client_ID: client.Client_ID,
+          Campaign_ID: activeCamp?.Campaign_ID || '',
+          Working_Title: fd.get('Working_Title'),
+          Current_Stage: '00_Spontaneous_Note'
+        }
+      });
+    });
+
+    root.querySelectorAll('[data-convert-note]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-convert-note');
+        await apiPost('updateAsset', { assetId: id, fields: { Current_Stage: '02_Scripting' } });
+      });
+    });
+
+    root.querySelectorAll('[data-send-to-insight]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-send-to-insight');
+        const note = noteAssets.find(n => n.Asset_ID === id);
+        if (!note) return;
+        await apiPost('createInsight', {
+          fields: {
+            Client_ID: note.Client_ID,
+            Campaign_ID: note.Campaign_ID || '',
+            Framework_Module: 'Raw_Capture',
+            Insight_Tier: 'Raw_Capture',
+            Used_For: 'Hook',
+            Headline_Signal: note.Working_Title,
+            Core_Observation_Truth: note.Hook_3Sec || note.Script_Outline || `Captured from Brainstorm Studio (${note.Asset_ID})`,
+            Status: 'Active'
+          }
+        });
+      });
     });
   }
 
-  window.App.registerView('strategy', renderStrategyView);
-  window.App.registerView('studio', renderStudioView);
+  function openNewScriptModal(clientId, defaultCampId, pillars) {
+    const campaigns = getCampaignsForClient(clientId);
+    const channels = state.data.config.enums?.Channels || ['TikTok', 'IG Reels', 'YouTube Shorts', 'YouTube Long'];
+    const bodyHtml = `
+      <form id="new-script-form" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Video Title / Concept *</label>
+          <input type="text" name="Working_Title" required class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg" placeholder="e.g. 3 Mistakes Ruining Your Barrier">
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Campaign</label>
+            <select name="Campaign_ID" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${campaigns.map(c => `<option value="${esc(c.Campaign_ID)}" ${c.Campaign_ID === defaultCampId ? 'selected' : ''}>${esc(c.Campaign_Name)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Content Pillar</label>
+            <select name="Pillar_ID" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              <option value="">— Optional —</option>
+              ${pillars.map(p => `<option value="${esc(p.Pillar_ID)}">${esc(p.Pillar_Name)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Channel</label>
+            <select name="Channel" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+              ${channels.map(ch => `<option value="${esc(ch)}">${esc(ch)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">3-Second Hook</label>
+          <input type="text" name="Hook_3Sec" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg" placeholder="Opening hook...">
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
+          <button type="button" id="ns-cancel" class="px-4 py-2 text-xs font-semibold bg-slate-100 text-slate-600 rounded-lg">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-xs font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">Create Script</button>
+        </div>
+      </form>
+    `;
+    openModal('New Video Script', bodyHtml);
+    document.getElementById('ns-cancel')?.addEventListener('click', closeModal);
+    document.getElementById('new-script-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      await apiPost('createAsset', {
+        fields: {
+          Client_ID: clientId,
+          Campaign_ID: fd.get('Campaign_ID') || '',
+          Pillar_ID: fd.get('Pillar_ID') || '',
+          Channel: fd.get('Channel') || 'TikTok',
+          Format: 'Short Video (9:16)',
+          Working_Title: fd.get('Working_Title'),
+          Hook_3Sec: fd.get('Hook_3Sec') || '',
+          Current_Stage: '02_Scripting'
+        }
+      });
+      closeModal();
+    });
+  }
+
+  registerView('strategy', renderStrategy);
+  registerView('studio', renderStudio);
 })();
